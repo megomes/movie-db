@@ -1,0 +1,9 @@
+# O que NÃO sobe para o Cloud Build (com / no começo: só a pasta da raiz)
+.gcloudignore
+.git
+node_modules
+.next
+.vercel
+.env*
+*.tsbuildinfo
+/scripts/out
