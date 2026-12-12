@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { CalendarDays, Clock, ExternalLink, FileText, Gamepad2, Star, Tag, Trophy } from "lucide-react";
 import { Cover } from "@/components/cover";
-import { AmbientColor, CopyButton, DoneBadge, DoneButton, ItemMenu, ItemTags, NotesEditor, PinButton } from "@/components/item-actions";
+import { AmbientColor, ReleaseSeen, CopyButton, DoneBadge, DoneButton, ItemMenu, ItemTags, NotesEditor, PinButton } from "@/components/item-actions";
 import { BackButton, GameInstallButton } from "@/components/game-actions";
 import { Gallery, TrailerButton } from "@/components/media-gallery";
 import { COLLECTIONS, isShared } from "@/lib/collections";
@@ -12,6 +12,7 @@ import type { Availability, CastMember, Item, Provider } from "@/lib/db/schema";
 import { artSrc, coverSrc } from "@/lib/img";
 import { accessFor, formatMinutes, KIND_META } from "@/lib/kinds";
 import { getItem, getSwitchGame, listPeople, listTags } from "@/lib/queries";
+import { releaseState } from "@/lib/release";
 import { getProfile, requireUser } from "@/lib/session";
 
 export async function generateMetadata({ params }: PageProps<"/item/[id]">) {
@@ -52,7 +53,9 @@ function statsFor(item: Item): Stat[] {
   if (item.kind === "series" && item.seasons) s.push({ icon: <Tag size={15} />, label: "", value: String(item.seasons), caption: item.seasons > 1 ? "Temporadas" : "Temporada" });
   if (item.kind === "game" && item.minutes) s.push({ icon: <Gamepad2 size={15} />, label: "", value: formatMinutes(item.minutes, "game")!, caption: "Pra zerar" });
   if (item.kind === "book" && item.pages) s.push({ icon: <FileText size={15} />, label: "", value: String(item.pages), caption: "Páginas" });
-  if (item.year) s.push({ icon: <CalendarDays size={15} />, label: "", value: String(item.year), caption: "Lançamento" });
+  const rel = releaseState(item);
+  if (rel?.kind === "soon") s.push({ icon: <CalendarDays size={15} />, label: "", value: rel.label, caption: "Lança em", tone: "#ffd166" });
+  else if (item.year) s.push({ icon: <CalendarDays size={15} />, label: "", value: String(item.year), caption: "Lançamento" });
   return s;
 }
 
@@ -83,6 +86,7 @@ export default async function ItemPage({ params }: PageProps<"/item/[id]">) {
   return (
     <article className="relative">
       <AmbientColor color={item.coverColor} />
+      {item.ownerId === user.id && releaseState(item)?.kind === "new" && <ReleaseSeen itemId={item.id} />}
 
       {/* Topo: arte com máscara (sem emenda) e conteúdo alinhado ao pé */}
       <section className="relative">

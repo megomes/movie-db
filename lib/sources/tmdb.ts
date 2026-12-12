@@ -1,3 +1,4 @@
+import { releaseFields, tmdbRelease } from "@/lib/release";
 import type { Availability, Candidate, NewItem, Provider } from "@/lib/db/schema";
 import { fetchJson } from "./http";
 
@@ -120,6 +121,7 @@ type Details = {
   original_name?: string;
   release_date?: string;
   first_air_date?: string;
+  status?: string;
   poster_path?: string | null;
   backdrop_path?: string | null;
   overview?: string;
@@ -187,6 +189,7 @@ export async function getTmdbDetails(kind: TmdbKind, id: number | string): Promi
     title: d.title ?? d.name ?? "",
     originalTitle: d.original_title ?? d.original_name ?? null,
     year: yearOf(d.release_date ?? d.first_air_date),
+    ...releaseFields(tmdbRelease(d.release_date || d.first_air_date, d.status)),
     coverUrl: tmdbImage(d.poster_path, "w500"),
     backdropUrl: tmdbImage(d.backdrop_path, "w1280"),
     overview,

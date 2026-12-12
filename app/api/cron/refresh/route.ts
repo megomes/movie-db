@@ -2,7 +2,8 @@ import { and, eq, inArray, isNotNull, isNull } from "drizzle-orm";
 import { db, items, profiles, type Availability, type Item } from "@/lib/db";
 import { computeScore } from "@/lib/enrich";
 import { notifyUser, type PushPayload } from "@/lib/push";
-import { getSteamPrice } from "@/lib/sources/igdb";
+import { igdbRelease, tmdbRelease, type Release } from "@/lib/release";
+import { getSteamPrice, igdb } from "@/lib/sources/igdb";
 import { getOmdbRatings } from "@/lib/sources/omdb";
 import { getTmdbProviders } from "@/lib/sources/tmdb";
 
@@ -74,6 +75,50 @@ export async function GET(req: Request) {
     }
   }
 
+  // Lançamentos: atualiza a data do que ainda não saiu e avisa no dia em que sai
+  const waiting = await db.select().from(items).where(and(isNull(items.doneAt), eq(items.awaitingRelease, true)));
+  const today = new Date().toISOString().slice(0, 10);
+  const gameIds = [...new Set(waiting.filter((i) => i.kind === "game" && i.igdbId).map((i) => i.igdbId!))];
+  const igdbRel = new Map<number, Release>();
+  for (let i = 0; i < gameIds.length; i += 500) {
+    try {
+      const got = await igdb<{ id: number; first_release_date?: number; release_dates?: { date?: number; human?: string; date_format?: number }[] }[]>(
+        "games",
+        `fields first_release_date,release_dates.date,release_dates.human,release_dates.date_format; where id = (${gameIds.slice(i, i + 500).join(",")}); limit 500;`,
+      );
+      for (const g of got) igdbRel.set(g.id, igdbRelease(g.first_release_date, g.release_dates));
+    } catch (err) {
+      console.error("refresh release igdb", err);
+    }
+  }
+  let released = 0;
+  for (const it of waiting) {
+    try {
+      let r: Release | undefined;
+      if (it.kind === "game" && it.igdbId) r = igdbRel.get(it.igdbId);
+      else if ((it.kind === "movie" || it.kind === "series") && it.tmdbId) {
+        const res = await fetch(`https://api.themoviedb.org/3/${it.kind === "movie" ? "movie" : "tv"}/${it.tmdbId}`, {
+          headers: { Authorization: `Bearer ${process.env.TMDB_READ_ACCESS_TOKEN}` },
+        });
+        if (res.ok) {
+          const d = (await res.json()) as { release_date?: string; first_air_date?: string; status?: string };
+          r = tmdbRelease(d.release_date || d.first_air_date, d.status);
+        }
+      }
+      if (!r) continue;
+      const wasOut = !!it.releaseDate && it.releaseDate <= today;
+      if (r.releaseDate !== it.releaseDate || r.releaseLabel !== it.releaseLabel) {
+        await db.update(items).set({ releaseDate: r.releaseDate, releaseLabel: r.releaseLabel }).where(eq(items.id, it.id));
+      }
+      if (!wasOut && r.releaseDate && r.releaseDate <= today) {
+        push(it.ownerId, it, `${it.title} foi lançado!`);
+        released++;
+      }
+    } catch (err) {
+      console.error("refresh release", it.title, err);
+    }
+  }
+
   let sent = 0;
   for (const [userId, list] of news) {
     const payload: PushPayload =
@@ -83,5 +128,5 @@ export async function GET(req: Request) {
     sent += (await notifyUser(userId, payload)).sent;
   }
 
-  return Response.json({ avUpdated, gamesUpdated, notifications: sent });
+  return Response.json({ avUpdated, gamesUpdated, released, notifications: sent });
 }

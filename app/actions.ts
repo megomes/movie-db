@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray, lte, sql } from "drizzle-orm";
 import { db, items, profiles, pushSubscriptions, switchGames, tags, type Kind } from "@/lib/db";
 import { getIgdbScreenshots } from "@/lib/sources/igdb";
 import { requireUser } from "@/lib/session";
@@ -33,6 +33,17 @@ export async function togglePin(itemId: string) {
   await db.update(items).set({ pinned: !item.pinned }).where(eq(items.id, itemId));
   refresh(itemId);
   return !item.pinned;
+}
+
+// Abriu um item que acabou de lançar: volta a ficar normal na lista
+export async function markReleaseSeen(itemId: string) {
+  const user = await requireUser();
+  const today = new Date().toISOString().slice(0, 10);
+  await db
+    .update(items)
+    .set({ awaitingRelease: false })
+    .where(and(eq(items.id, itemId), eq(items.ownerId, user.id), lte(items.releaseDate, today)));
+  revalidatePath("/", "layout");
 }
 
 // Esconde/mostra o jogo no filtro de PC ou Switch (ex.: só quero jogar no Switch)

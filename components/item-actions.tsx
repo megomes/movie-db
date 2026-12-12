@@ -5,13 +5,21 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { Check, Heart, Loader2, MoreHorizontal, Pencil, Plus, RefreshCw, Replace, Tag, Trash2 } from "lucide-react";
-import { copyToMine, deleteItem, markDone, reenrich, setItemTags, togglePin, undoDone, updateNotes } from "@/app/actions";
+import { copyToMine, deleteItem, markDone, markReleaseSeen, reenrich, setItemTags, togglePin, undoDone, updateNotes } from "@/app/actions";
 import type { Kind } from "@/lib/db/schema";
 import { STATS_MIN } from "@/lib/kinds";
 import { useAmbient, useBacklog } from "./backlog-context";
 import { useTagAsk } from "./tag-picker";
 
 const DONE_LABEL: Record<Kind, string> = { movie: "Já vi", series: "Já vi", game: "Já joguei", book: "Já li" };
+
+/** Abriu um item que acabou de lançar: tira o destaque "Lançou!" da lista */
+export function ReleaseSeen({ itemId }: { itemId: string }) {
+  useEffect(() => {
+    markReleaseSeen(itemId).catch(() => {});
+  }, [itemId]);
+  return null;
+}
 
 export function AmbientColor({ color }: { color: string | null }) {
   useAmbient(color);

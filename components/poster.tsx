@@ -4,10 +4,11 @@
 import Link from "next/link";
 import { useRef, useState } from "react";
 import { motion, useMotionValue, useSpring, useTransform } from "motion/react";
-import { HardDrive, Heart } from "lucide-react";
+import { CalendarClock, HardDrive, Heart, Sparkles } from "lucide-react";
 import type { CoverSize } from "@/lib/img";
 import { accessFor, formatMinutes, KIND_META, scoreLabel } from "@/lib/kinds";
 import type { LiteItem } from "@/lib/queries";
+import { releaseState } from "@/lib/release";
 import { useBacklog } from "./backlog-context";
 import { Cover } from "./cover";
 import { CardMenuButton, HOLD_CLASS, useMenuTrigger } from "./game-menu";
@@ -51,6 +52,7 @@ export function Poster({
   const ry = useSpring(useTransform(mx, [-0.5, 0.5], [-9, 9]), { stiffness: 260, damping: 20 });
   const glare = useTransform(mx, (x) => `radial-gradient(circle at ${(x + 0.5) * 100}% 20%, rgb(255 255 255 / 0.16), transparent 55%)`);
 
+  const release = releaseState(item);
   const score = scoreLabel(item);
   const access = accessFor(item, myProviders);
   const length = item.kind === "book" ? (item.pages ? `${item.pages} pág.` : null) : formatMinutes(item.minutes, item.kind);
@@ -88,12 +90,29 @@ export function Poster({
         // Perspectiva dentro do próprio transform: com "perspective" no pai, o Firefox erra a origem
         // dentro das prateleiras com rolagem horizontal e o pôster "dá zoom" e pisca no hover.
         style={{ rotateX: rx, rotateY: ry, transformPerspective: 800 }}
-        className="relative rounded-2xl transition-[scale,box-shadow] duration-300 group-hover:scale-[1.04] group-hover:shadow-[0_18px_50px_rgb(0_0_0/0.6)] group-focus-visible:ring-2 group-focus-visible:ring-accent group-active:scale-[0.97]"
+        className={`relative rounded-2xl transition-[scale,box-shadow] duration-300 group-hover:scale-[1.04] group-hover:shadow-[0_18px_50px_rgb(0_0_0/0.6)] group-focus-visible:ring-2 group-focus-visible:ring-accent group-active:scale-[0.97] ${release?.kind === "new" ? "release-new" : ""}`}
       >
         {/* Recorte por clip-path: com a inclinação, o Firefox deixa o overflow-hidden "vazar" nos cantos arredondados.
             Dentro da peça inclinada nada de backdrop-filter nem mix-blend: no Firefox isso faz piscar. */}
         <div className="relative overflow-hidden rounded-2xl [clip-path:inset(0_round_1rem)]">
-          <Cover item={item} size={size} eager={eager} morph={morph} rounded="rounded-2xl" />
+          <div className={release?.kind === "soon" ? "grayscale-[0.55] brightness-[0.62] transition-[filter] duration-300 group-hover:grayscale-0 group-hover:brightness-100" : undefined}>
+            <Cover item={item} size={size} eager={eager} morph={morph} rounded="rounded-2xl" />
+          </div>
+          {/* Ainda não lançado: faixa com a data no pé da capa */}
+          {release?.kind === "soon" && shot == null && (
+            <div className="pointer-events-none absolute inset-x-0 bottom-0 flex flex-col items-center gap-0.5 bg-gradient-to-t from-black/90 via-black/70 to-transparent px-2 pb-2.5 pt-8 text-center transition-opacity duration-300 group-hover:opacity-0">
+              <span className="flex items-center gap-1 text-[10px] font-bold uppercase tracking-[0.14em] text-[#ffd166]">
+                <CalendarClock size={11} strokeWidth={2.6} /> Em breve
+              </span>
+              <span className="text-[15px] font-bold leading-tight tabular-nums text-white">{release.label}</span>
+            </div>
+          )}
+          {/* Acabou de lançar: selo até a pessoa abrir o item */}
+          {release?.kind === "new" && shot == null && (
+            <span className="release-new-badge pointer-events-none absolute inset-x-2 bottom-2 flex items-center justify-center gap-1 rounded-full bg-accent px-2 py-1 text-[11px] font-bold uppercase tracking-wide text-white group-hover:opacity-0">
+              <Sparkles size={12} strokeWidth={2.6} /> Lançou!
+            </span>
+          )}
           {shot != null && (
             <>
               <img src={shots[shot]} alt="" className="absolute inset-0 h-full w-full object-cover" />
@@ -126,7 +145,7 @@ export function Poster({
               <HardDrive size={10} /> {installed}
             </span>
           )}
-          {access.tier === "mine" && <span className="absolute bottom-2 right-2 h-2.5 w-2.5 rounded-full bg-success ring-2 ring-black/50 group-hover:opacity-0" />}
+          {access.tier === "mine" && !release && <span className="absolute bottom-2 right-2 h-2.5 w-2.5 rounded-full bg-success ring-2 ring-black/50 group-hover:opacity-0" />}
 
           {/* Infos no hover (desktop): degradê cobre o pôster inteiro; só o texto desliza */}
           <div className={`pointer-events-none absolute inset-0 hidden flex-col justify-end ${shot != null ? "opacity-0!" : ""} bg-[linear-gradient(to_top,rgb(0_0_0/0.96)_0%,rgb(0_0_0/0.82)_32%,rgb(0_0_0/0.35)_62%,transparent_85%)] p-3 opacity-0 transition-opacity duration-300 group-hover:opacity-100 [@media(hover:hover)]:flex`}>

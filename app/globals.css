@@ -512,3 +512,26 @@ body {
     display: none;
   }
 }
+
+/* Acabou de lançar: contorno que pulsa até a pessoa abrir o item */
+.release-new {
+  box-shadow:
+    0 0 0 2px var(--accent),
+    0 0 22px 2px color-mix(in srgb, var(--accent) 55%, transparent);
+  animation: release-pulse 2.2s ease-in-out infinite;
+}
+@keyframes release-pulse {
+  50% {
+    box-shadow:
+      0 0 0 2px var(--accent),
+      0 0 34px 8px color-mix(in srgb, var(--accent) 70%, transparent);
+  }
+}
+.release-new-badge {
+  box-shadow: 0 4px 16px color-mix(in srgb, var(--accent) 60%, transparent);
+}
+@media (prefers-reduced-motion: reduce) {
+  .release-new {
+    animation: none;
+  }
+}

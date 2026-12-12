@@ -6,6 +6,7 @@ import {
   integer,
   bigint,
   boolean,
+  date,
   real,
   jsonb,
   timestamp,
@@ -70,6 +71,11 @@ export const items = pgTable(
     title: text("title").notNull(),
     originalTitle: text("original_title"),
     year: integer("year"),
+    // Lançamento (YYYY-MM-DD; para datas aproximadas, o fim do período) e rótulo para a capa ("23 fev 2027", "2027", "Sem data")
+    releaseDate: date("release_date", { mode: "string" }),
+    releaseLabel: text("release_label"),
+    // Ainda não lançado (ou lançou e a pessoa ainda não abriu): a capa mostra a data ou "Lançou!"
+    awaitingRelease: boolean("awaiting_release").notNull().default(false),
     coverUrl: text("cover_url"),
     backdropUrl: text("backdrop_url"),
     // Cor dominante da capa (#rrggbb) e miniatura borrada (data URL) para placeholder instantâneo

@@ -1,3 +1,4 @@
+import { igdbRelease, releaseFields } from "@/lib/release";
 import type { Candidate, NewItem, SteamPrice } from "@/lib/db/schema";
 import { fetchJson, sleep } from "./http";
 
@@ -89,6 +90,7 @@ type GameDetails = SearchGame & {
   videos?: { video_id: string; name?: string }[];
   involved_companies?: { developer: boolean; company: { name: string } }[];
   external_games?: { uid: string; external_game_source: number }[];
+  release_dates?: { date?: number; human?: string; date_format?: number }[];
 };
 
 const SOURCE = { STEAM: 1, GAME_PASS_CLOUD: 54 };
@@ -96,7 +98,7 @@ const SOURCE = { STEAM: 1, GAME_PASS_CLOUD: 54 };
 export async function getIgdbDetails(id: number | string): Promise<Partial<NewItem>> {
   const [g] = await igdb<GameDetails[]>(
     "games",
-    `fields name,first_release_date,summary,cover.image_id,artworks.image_id,artworks.alpha_channel,artworks.width,artworks.height,artworks.artwork_type,screenshots.image_id,videos.video_id,videos.name,genres.name,platforms.abbreviation,platforms.name,total_rating,total_rating_count,aggregated_rating,aggregated_rating_count,involved_companies.developer,involved_companies.company.name,external_games.uid,external_games.external_game_source; where id = ${Number(id)};`,
+    `fields name,first_release_date,release_dates.date,release_dates.human,release_dates.date_format,summary,cover.image_id,artworks.image_id,artworks.alpha_channel,artworks.width,artworks.height,artworks.artwork_type,screenshots.image_id,videos.video_id,videos.name,genres.name,platforms.abbreviation,platforms.name,total_rating,total_rating_count,aggregated_rating,aggregated_rating_count,involved_companies.developer,involved_companies.company.name,external_games.uid,external_games.external_game_source; where id = ${Number(id)};`,
   );
   if (!g) throw new Error(`Jogo IGDB ${id} não encontrado`);
 
@@ -125,6 +127,7 @@ export async function getIgdbDetails(id: number | string): Promise<Partial<NewIt
     igdbId: g.id,
     title: g.name,
     year: year(g.first_release_date),
+    ...releaseFields(igdbRelease(g.first_release_date, g.release_dates)),
     coverUrl: img(g.cover?.image_id, "cover_big_2x"),
     backdropUrl: img(backdrop, "1080p"),
     logoUrl: logo ? `https://images.igdb.com/igdb/image/upload/t_logo_med/${logo.image_id}.png` : null,
