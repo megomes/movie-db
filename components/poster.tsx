@@ -4,7 +4,7 @@
 import Link from "next/link";
 import { useRef, useState } from "react";
 import { motion, useMotionValue, useSpring, useTransform } from "motion/react";
-import { CalendarClock, HardDrive, Heart, Sparkles } from "lucide-react";
+import { CalendarClock, HardDrive, Heart } from "lucide-react";
 import type { CoverSize } from "@/lib/img";
 import { accessFor, formatMinutes, KIND_META, scoreLabel } from "@/lib/kinds";
 import type { LiteItem } from "@/lib/queries";
@@ -107,11 +107,19 @@ export function Poster({
               <span className="text-[15px] font-bold leading-tight tabular-nums text-white">{release.label}</span>
             </div>
           )}
-          {/* Acabou de lançar: selo até a pessoa abrir o item */}
+          {/* Acabou de lançar: confete caindo + adesivo, até a pessoa abrir o item */}
           {release?.kind === "new" && shot == null && (
-            <span className="release-new-badge pointer-events-none absolute inset-x-2 bottom-2 flex items-center justify-center gap-1 rounded-full bg-accent px-2 py-1 text-[11px] font-bold uppercase tracking-wide text-white group-hover:opacity-0">
-              <Sparkles size={12} strokeWidth={2.6} /> Lançou!
-            </span>
+            <>
+              <div className="release-confetti pointer-events-none absolute inset-0 overflow-hidden" aria-hidden>
+                {Array.from({ length: 14 }, (_, i) => (
+                  <i key={i} style={{ ["--i" as string]: i }} />
+                ))}
+              </div>
+              <div className="pointer-events-none absolute inset-x-0 bottom-0 h-2/5 bg-gradient-to-t from-black/75 to-transparent" />
+              <span className="release-sticker pointer-events-none absolute inset-x-0 bottom-3 mx-auto flex w-max items-center gap-1.5 rounded-xl px-3 py-1.5 text-[13px] font-black uppercase tracking-wide text-black">
+                <span className="text-[15px] leading-none">🎉</span> Lançou!
+              </span>
+            </>
           )}
           {shot != null && (
             <>

@@ -513,25 +513,105 @@ body {
   }
 }
 
-/* Acabou de lançar: contorno que pulsa até a pessoa abrir o item */
-.release-new {
-  box-shadow:
-    0 0 0 2px var(--accent),
-    0 0 22px 2px color-mix(in srgb, var(--accent) 55%, transparent);
-  animation: release-pulse 2.2s ease-in-out infinite;
+/* Acabou de lançar: borda arco-íris girando, brilho, confete e adesivo, até a pessoa abrir o item */
+@property --release-a {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
 }
-@keyframes release-pulse {
-  50% {
-    box-shadow:
-      0 0 0 2px var(--accent),
-      0 0 34px 8px color-mix(in srgb, var(--accent) 70%, transparent);
+.release-new::before,
+.release-new::after {
+  content: "";
+  position: absolute;
+  inset: -3px;
+  z-index: -1;
+  border-radius: calc(1rem + 3px);
+  background: conic-gradient(from var(--release-a), #ffd166, #ff5fa2, #b06bff, #5b9bff, #4ee6c2, #ffd166);
+  animation: release-spin 3s linear infinite;
+}
+.release-new::after {
+  inset: -6px;
+  filter: blur(16px);
+  opacity: 0.75;
+}
+@keyframes release-spin {
+  to {
+    --release-a: 360deg;
   }
 }
-.release-new-badge {
-  box-shadow: 0 4px 16px color-mix(in srgb, var(--accent) 60%, transparent);
+.release-sticker {
+  background: linear-gradient(100deg, #ffd166 0%, #ff8fab 55%, #ffd166 100%);
+  box-shadow:
+    0 6px 20px rgb(255 95 162 / 0.45),
+    inset 0 -2px 0 rgb(0 0 0 / 0.15);
+  rotate: -4deg;
+  overflow: hidden;
+  animation: release-wobble 2.6s ease-in-out infinite;
+}
+.release-sticker::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(105deg, transparent 35%, rgb(255 255 255 / 0.75) 50%, transparent 65%);
+  translate: -120% 0;
+  animation: release-shine 2.6s ease-in-out infinite;
+}
+@keyframes release-wobble {
+  0%,
+  100% {
+    rotate: -4deg;
+    scale: 1;
+  }
+  12% {
+    rotate: 3deg;
+    scale: 1.08;
+  }
+  24% {
+    rotate: -4deg;
+    scale: 1;
+  }
+}
+@keyframes release-shine {
+  0%,
+  40% {
+    translate: -120% 0;
+  }
+  70%,
+  100% {
+    translate: 120% 0;
+  }
+}
+.release-confetti i {
+  position: absolute;
+  top: -10%;
+  left: calc(4% + var(--i) * 6.8%);
+  width: 6px;
+  height: 10px;
+  border-radius: 2px;
+  background: hsl(calc(var(--i) * 47) 95% 65%);
+  opacity: 0.9;
+  animation: release-fall calc(2.4s + (var(--i) * 0.13s)) linear infinite;
+  animation-delay: calc(var(--i) * -0.37s);
+}
+.release-confetti i:nth-child(3n) {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+}
+@keyframes release-fall {
+  to {
+    transform: translateY(1150%) rotate(540deg);
+  }
 }
 @media (prefers-reduced-motion: reduce) {
-  .release-new {
+  .release-new::before,
+  .release-new::after,
+  .release-sticker,
+  .release-sticker::after,
+  .release-confetti i {
     animation: none;
+  }
+  .release-confetti {
+    display: none;
   }
 }

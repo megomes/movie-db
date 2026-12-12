@@ -1,6 +1,7 @@
 /* eslint-disable @next/next/no-img-element -- logos dos streamings (TMDB) */
 "use client";
 
+import { releaseState } from "@/lib/release";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
@@ -169,7 +170,13 @@ export function ListBrowser({
       az: (a, b) => a.title.localeCompare(b.title, "pt-BR"),
       shuffle: (a, b) => h(a.id) - h(b.id),
     };
-    list = [...list].sort(cmp[sort]);
+    // Acabou de lançar sobe para o topo; o que ainda não saiu vai para o fim (do mais próximo ao mais distante)
+    const tier = (i: LiteItem) => {
+      const r = releaseState(i);
+      return r?.kind === "new" ? 0 : r?.kind === "soon" ? 2 : 1;
+    };
+    const soonDate = (i: LiteItem) => i.releaseDate ?? "9999";
+    list = [...list].sort((a, b) => tier(a) - tier(b) || (tier(a) === 2 ? soonDate(a).localeCompare(soonDate(b)) : 0) || cmp[sort](a, b));
     return list;
   }, [ofKind, q, filter, onlyPinned, onlyMine, onlySale, provider, sort, ctx.myProviders, seed, tagMeta, filterTagsOf]);
 
@@ -217,10 +224,13 @@ export function ListBrowser({
             seen.add(r.igdbId);
             return true;
           });
+      const rel = (i: LiteItem) => releaseState(i)?.kind;
       return [
-        { key: "installed", title: "Instalados", hint: "No Switch ou no PC", href: undefined, items: visible.filter(isInst), extra },
-        { key: "liked", title: "♥ Quero muito", hint: "Priorizados que ainda não estão instalados", href: undefined, items: visible.filter((i) => !isInst(i) && i.pinned) },
-        { key: "backlog", title: "Backlog", hint: undefined, href: undefined, items: visible.filter((i) => !isInst(i) && !i.pinned) },
+        { key: "fresh", title: "🎉 Acabou de lançar", hint: "Saiu agora! Abra para tirar o destaque", href: undefined, items: visible.filter((i) => rel(i) === "new") },
+        { key: "installed", title: "Instalados", hint: "No Switch ou no PC", href: undefined, items: visible.filter((i) => isInst(i) && !rel(i)), extra },
+        { key: "liked", title: "♥ Quero muito", hint: "Priorizados que ainda não estão instalados", href: undefined, items: visible.filter((i) => !isInst(i) && i.pinned && !rel(i)) },
+        { key: "backlog", title: "Backlog", hint: undefined, href: undefined, items: visible.filter((i) => !isInst(i) && !i.pinned && !rel(i)) },
+        { key: "soon", title: "Em breve", hint: "Ainda não lançados, do mais próximo ao mais distante", href: undefined, items: visible.filter((i) => rel(i) === "soon") },
       ].filter((s) => s.items.length || s.extra?.length);
     }
     if (filtering) return [{ key: "all", title: "", href: undefined as string | undefined, items: visible }];
