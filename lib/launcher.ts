@@ -303,3 +303,18 @@ export async function backlogSteamApps(userId: string) {
     .where(and(eq(items.ownerId, userId), eq(items.kind, "game"), isNotNull(items.steamAppId), sql`${items.doneAt} is null`));
   return rows.filter((r) => r.steamAppId).map((r) => ({ appId: r.steamAppId!, title: r.title }));
 }
+
+// appids da Steam dos jogos instalados no PC (de qualquer loja): saem da lista de desejos
+export async function installedSteamApps(userId: string) {
+  const rows = await db
+    .select({ igdbId: switchGames.igdbId })
+    .from(switchGames)
+    .where(and(eq(switchGames.ownerId, userId), eq(switchGames.platform, "pc"), isNotNull(switchGames.igdbId)));
+  const ids = [...new Set(rows.map((r) => r.igdbId!))];
+  const out = new Set<string>();
+  for (let i = 0; i < ids.length; i += 100) {
+    const got = await igdb<{ uid: string }[]>("external_games", `fields uid; where external_game_source = 1 & game = (${ids.slice(i, i + 100).join(",")}); limit 500;`);
+    for (const g of got) out.add(g.uid);
+  }
+  return [...out];
+}
