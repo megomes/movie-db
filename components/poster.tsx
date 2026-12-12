@@ -53,6 +53,8 @@ export function Poster({
   const glare = useTransform(mx, (x) => `radial-gradient(circle at ${(x + 0.5) * 100}% 20%, rgb(255 255 255 / 0.16), transparent 55%)`);
 
   const release = releaseState(item);
+  const fitgirlNew = item.kind === "game" && !!item.fitgirlNew && release?.kind !== "new";
+  const hasFitgirl = item.kind === "game" && !!item.fitgirlUrl;
   const score = scoreLabel(item);
   const access = accessFor(item, myProviders);
   const length = item.kind === "book" ? (item.pages ? `${item.pages} pág.` : null) : formatMinutes(item.minutes, item.kind);
@@ -90,7 +92,7 @@ export function Poster({
         // Perspectiva dentro do próprio transform: com "perspective" no pai, o Firefox erra a origem
         // dentro das prateleiras com rolagem horizontal e o pôster "dá zoom" e pisca no hover.
         style={{ rotateX: rx, rotateY: ry, transformPerspective: 800 }}
-        className={`relative rounded-2xl transition-[scale,box-shadow] duration-300 group-hover:scale-[1.04] group-hover:shadow-[0_18px_50px_rgb(0_0_0/0.6)] group-focus-visible:ring-2 group-focus-visible:ring-accent group-active:scale-[0.97] ${release?.kind === "new" ? "release-new" : ""}`}
+        className={`relative rounded-2xl transition-[scale,box-shadow] duration-300 group-hover:scale-[1.04] group-hover:shadow-[0_18px_50px_rgb(0_0_0/0.6)] group-focus-visible:ring-2 group-focus-visible:ring-accent group-active:scale-[0.97] ${release?.kind === "new" ? "release-new" : fitgirlNew ? "fitgirl-new" : ""}`}
       >
         {/* Recorte por clip-path: com a inclinação, o Firefox deixa o overflow-hidden "vazar" nos cantos arredondados.
             Dentro da peça inclinada nada de backdrop-filter nem mix-blend: no Firefox isso faz piscar. */}
@@ -118,6 +120,15 @@ export function Poster({
               <div className="pointer-events-none absolute inset-x-0 bottom-0 h-2/5 bg-gradient-to-t from-black/75 to-transparent" />
               <span className="release-sticker pointer-events-none absolute inset-x-0 bottom-3 mx-auto flex w-max items-center gap-1.5 rounded-xl px-3 py-1.5 text-[13px] font-black uppercase tracking-wide text-black">
                 <span className="text-[15px] leading-none">🎉</span> Lançou!
+              </span>
+            </>
+          )}
+          {/* Acabou de sair na FitGirl: destaque até a pessoa abrir o item */}
+          {fitgirlNew && shot == null && (
+            <>
+              <div className="pointer-events-none absolute inset-x-0 bottom-0 h-2/5 bg-gradient-to-t from-black/80 to-transparent" />
+              <span className="fitgirl-sticker pointer-events-none absolute inset-x-0 bottom-3 mx-auto flex w-max items-center gap-1 rounded-xl px-2.5 py-1 text-[11.5px] font-black uppercase tracking-wide text-black">
+                ⚡ Saiu na FitGirl!
               </span>
             </>
           )}
@@ -153,7 +164,12 @@ export function Poster({
               <HardDrive size={10} /> {installed}
             </span>
           )}
-          {access.tier === "mine" && !release && <span className="absolute bottom-2 right-2 h-2.5 w-2.5 rounded-full bg-success ring-2 ring-black/50 group-hover:opacity-0" />}
+          {hasFitgirl && !fitgirlNew && !release && shot == null && (
+            <span className="pointer-events-none absolute bottom-2 right-2 rounded-full bg-emerald-400/90 px-2 py-0.5 text-[10px] font-bold tracking-tight text-black shadow-sm group-hover:opacity-0">
+              FitGirl
+            </span>
+          )}
+          {access.tier === "mine" && !release && !hasFitgirl && <span className="absolute bottom-2 right-2 h-2.5 w-2.5 rounded-full bg-success ring-2 ring-black/50 group-hover:opacity-0" />}
 
           {/* Infos no hover (desktop): degradê cobre o pôster inteiro; só o texto desliza */}
           <div className={`pointer-events-none absolute inset-0 hidden flex-col justify-end ${shot != null ? "opacity-0!" : ""} bg-[linear-gradient(to_top,rgb(0_0_0/0.96)_0%,rgb(0_0_0/0.82)_32%,rgb(0_0_0/0.35)_62%,transparent_85%)] p-3 opacity-0 transition-opacity duration-300 group-hover:opacity-100 [@media(hover:hover)]:flex`}>
@@ -163,6 +179,7 @@ export function Poster({
               {item.kind !== "book" && access.tier !== "unknown" && (
                 <p className={`mt-0.5 truncate text-[11px] font-medium ${access.tier === "mine" ? "text-success" : "text-white/80"}`}>{access.label}</p>
               )}
+              {hasFitgirl && <p className="mt-0.5 truncate text-[11px] font-medium text-emerald-400">Disponível na FitGirl</p>}
             </div>
           </div>
         </div>

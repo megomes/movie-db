@@ -46,6 +46,16 @@ export async function markReleaseSeen(itemId: string) {
   revalidatePath("/", "layout");
 }
 
+// Abriu um jogo que acabou de sair na FitGirl: tira o destaque da lista
+export async function markFitgirlSeen(itemId: string) {
+  const user = await requireUser();
+  await db
+    .update(items)
+    .set({ fitgirlNew: false })
+    .where(and(eq(items.id, itemId), eq(items.ownerId, user.id), eq(items.fitgirlNew, true)));
+  revalidatePath("/", "layout");
+}
+
 // Esconde/mostra o jogo no filtro de PC ou Switch (ex.: só quero jogar no Switch)
 export async function setHiddenPlatforms(itemId: string, platforms: string[]) {
   await own(itemId);

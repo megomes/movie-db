@@ -94,6 +94,7 @@ export function ListBrowser({
   const [onlyMine, setOnlyMine] = useState(sp.get("f") === "mine" || sp.get("meu") === "1");
   const [provider, setProvider] = useState<number | null>(Number(sp.get("streaming")) || null);
   const [onlySale, setOnlySale] = useState(sp.get("f") === "sale" || sp.get("promo") === "1");
+  const [onlyFitgirl, setOnlyFitgirl] = useState(sp.get("fitgirl") === "1");
   const [q, setQ] = useState(sp.get("q") ?? "");
   const [seed, setSeed] = useState(1);
 
@@ -103,6 +104,7 @@ export function ListBrowser({
     setLastKind(kind);
     setFilter({ tag: defaultTag, genre: null });
     setProvider(null);
+    setOnlyFitgirl(false);
   }
 
   useEffect(() => {
@@ -117,11 +119,12 @@ export function ListBrowser({
     put("fav", onlyPinned && "1");
     put("meu", onlyMine && "1");
     put("promo", onlySale && "1");
+    put("fitgirl", onlyFitgirl && "1");
     put("streaming", provider != null && String(provider));
     put("q", q.trim() && q);
     const next = p.toString();
     if (next !== window.location.search.slice(1)) window.history.replaceState(null, "", `${window.location.pathname}${next ? `?${next}` : ""}`);
-  }, [mode, sort, filter, onlyPinned, onlyMine, onlySale, provider, q, defaultTag]);
+  }, [mode, sort, filter, onlyPinned, onlyMine, onlySale, onlyFitgirl, provider, q, defaultTag]);
 
   const tagMeta = useMemo(() => new Map(tagList.map((t) => [t.id, t])), [tagList]);
   const ofKind = useMemo(() => (kind === "all" ? items : items.filter((i) => i.kind === kind)), [items, kind]);
@@ -155,6 +158,7 @@ export function ListBrowser({
       if (onlyPinned && !i.pinned) return false;
       if (onlyMine && accessFor(i, ctx.myProviders).tier !== "mine") return false;
       if (onlySale && !(i.steamPrice?.discountPercent ?? 0)) return false;
+      if (onlyFitgirl && !i.fitgirlUrl) return false;
       if (filter.tag && !filterTagsOf(i).includes(filter.tag)) return false;
       if (filter.genre && !genresOf(i).includes(filter.genre)) return false;
       if (provider != null && !streamsOn(i).some((p) => p.id === provider)) return false;
@@ -170,15 +174,16 @@ export function ListBrowser({
       az: (a, b) => a.title.localeCompare(b.title, "pt-BR"),
       shuffle: (a, b) => h(a.id) - h(b.id),
     };
-    // Acabou de lançar sobe para o topo; o que ainda não saiu vai para o fim (do mais próximo ao mais distante)
+    // Acabou de lançar (ou saiu na FitGirl) sobe para o topo; o que ainda não saiu vai para o fim (do mais próximo ao mais distante)
     const tier = (i: LiteItem) => {
       const r = releaseState(i);
-      return r?.kind === "new" ? 0 : r?.kind === "soon" ? 2 : 1;
+      if (r?.kind === "new" || (i.kind === "game" && i.fitgirlNew)) return 0;
+      return r?.kind === "soon" ? 2 : 1;
     };
     const soonDate = (i: LiteItem) => i.releaseDate ?? "9999";
     list = [...list].sort((a, b) => tier(a) - tier(b) || (tier(a) === 2 ? soonDate(a).localeCompare(soonDate(b)) : 0) || cmp[sort](a, b));
     return list;
-  }, [ofKind, q, filter, onlyPinned, onlyMine, onlySale, provider, sort, ctx.myProviders, seed, tagMeta, filterTagsOf]);
+  }, [ofKind, q, filter, onlyPinned, onlyMine, onlySale, onlyFitgirl, provider, sort, ctx.myProviders, seed, tagMeta, filterTagsOf]);
 
   // Seus streamings que têm algo nesta divisão (filtro com o logo)
   const streamKinds = kind === "all" || kind === "movie" || kind === "series";
@@ -206,13 +211,13 @@ export function ListBrowser({
 
   // Agrupamento: Tudo → por divisão; Jogos → Instalados, Quero muito, Backlog; divisão com tags → pela combinação de tags
   const sections = useMemo((): Section[] => {
-    const filtering = !!q || !!filter.tag || !!filter.genre || onlyPinned || onlyMine || onlySale || provider != null;
+    const filtering = !!q || !!filter.tag || !!filter.genre || onlyPinned || onlyMine || onlySale || onlyFitgirl || provider != null;
     if (gameGroups) {
       const plat = filter.tag?.startsWith("plat:") ? (filter.tag.slice(5) === "PC" ? "pc" : "switch") : null;
       const isInst = (i: LiteItem) => i.igdbId != null && (installedBy.get(i.igdbId) ?? []).some((r) => !plat || r.platform === plat);
       // Instalados que não estão no backlog também entram (só a busca e o filtro de plataforma valem para eles)
       const mine = new Set(items.filter((i) => i.kind === "game").map((i) => i.igdbId));
-      const otherFilters = !!filter.genre || (!!filter.tag && !plat) || onlyPinned || onlyMine || onlySale || provider != null;
+      const otherFilters = !!filter.genre || (!!filter.tag && !plat) || onlyPinned || onlyMine || onlySale || onlyFitgirl || provider != null;
       const nq = normalize(q);
       const seen = new Set<number>();
       const extra = otherFilters
@@ -225,12 +230,14 @@ export function ListBrowser({
             return true;
           });
       const rel = (i: LiteItem) => releaseState(i)?.kind;
+      const isFgNew = (i: LiteItem) => i.fitgirlNew && rel(i) !== "new";
       return [
         { key: "fresh", title: "🎉 Acabou de lançar", hint: "Saiu agora! Abra para tirar o destaque", href: undefined, items: visible.filter((i) => rel(i) === "new") },
-        { key: "installed", title: "Instalados", hint: "No Switch ou no PC", href: undefined, items: visible.filter((i) => isInst(i) && !rel(i)), extra },
-        { key: "liked", title: "♥ Quero muito", hint: "Priorizados que ainda não estão instalados", href: undefined, items: visible.filter((i) => !isInst(i) && i.pinned && !rel(i)) },
-        { key: "backlog", title: "Backlog", hint: undefined, href: undefined, items: visible.filter((i) => !isInst(i) && !i.pinned && !rel(i)) },
-        { key: "soon", title: "Em breve", hint: "Ainda não lançados, do mais próximo ao mais distante", href: undefined, items: visible.filter((i) => rel(i) === "soon") },
+        { key: "fitgirl-new", title: "⚡ Saiu na FitGirl", hint: "Disponível agora na FitGirl! Abra para tirar o destaque", href: undefined, items: visible.filter(isFgNew) },
+        { key: "installed", title: "Instalados", hint: "No Switch ou no PC", href: undefined, items: visible.filter((i) => isInst(i) && !rel(i) && !isFgNew(i)), extra },
+        { key: "liked", title: "♥ Quero muito", hint: "Priorizados que ainda não estão instalados", href: undefined, items: visible.filter((i) => !isInst(i) && i.pinned && !rel(i) && !isFgNew(i)) },
+        { key: "backlog", title: "Backlog", hint: undefined, href: undefined, items: visible.filter((i) => !isInst(i) && !i.pinned && !rel(i) && !isFgNew(i)) },
+        { key: "soon", title: "Em breve", hint: "Ainda não lançados, do mais próximo ao mais distante", href: undefined, items: visible.filter((i) => rel(i) === "soon" && !isFgNew(i)) },
       ].filter((s) => s.items.length || s.extra?.length);
     }
     if (filtering) return [{ key: "all", title: "", href: undefined as string | undefined, items: visible }];
@@ -248,7 +255,7 @@ export function ListBrowser({
     return [...m.entries()]
       .sort((a, b) => (a[0] === "Sem tag" ? 1 : b[0] === "Sem tag" ? -1 : b[1].length - a[1].length))
       .map(([k, items]) => ({ key: k, title: k, href: undefined, items }));
-  }, [visible, kind, q, filter, onlyPinned, onlyMine, onlySale, provider, tagList, tagMeta, base, gameGroups, installedBy, items, ctx.installed]);
+  }, [visible, kind, q, filter, onlyPinned, onlyMine, onlySale, onlyFitgirl, provider, tagList, tagMeta, base, gameGroups, installedBy, items, ctx.installed]);
 
   // Livros da família: lista compartilhada, sempre no fim da divisão Livros
   const family = useMemo(() => {
@@ -262,6 +269,7 @@ export function ListBrowser({
     // Com a linha de streamings, o "Todos os meus" fica lá
     { on: onlyMine, set: setOnlyMine, label: "No meu streaming", show: !readOnly && streamKinds && !providers.length && ctx.myProviders.length > 0 },
     { on: onlySale, set: setOnlySale, label: "Em promoção", show: kind === "game" },
+    { on: onlyFitgirl, set: setOnlyFitgirl, label: "Na FitGirl", show: kind === "game" },
   ].filter((x) => x.show);
 
   const home = mode === "home";

@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { CalendarDays, Clock, ExternalLink, FileText, Gamepad2, Star, Tag, Trophy } from "lucide-react";
 import { Cover } from "@/components/cover";
-import { AmbientColor, ReleaseSeen, CopyButton, DoneBadge, DoneButton, ItemMenu, ItemTags, NotesEditor, PinButton } from "@/components/item-actions";
+import { AmbientColor, FitgirlSeen, ReleaseSeen, CopyButton, DoneBadge, DoneButton, ItemMenu, ItemTags, NotesEditor, PinButton } from "@/components/item-actions";
 import { BackButton, GameInstallButton } from "@/components/game-actions";
 import { Gallery, TrailerButton } from "@/components/media-gallery";
 import { COLLECTIONS, isShared } from "@/lib/collections";
@@ -87,6 +87,7 @@ export default async function ItemPage({ params }: PageProps<"/item/[id]">) {
     <article className="relative">
       <AmbientColor color={item.coverColor} />
       {item.ownerId === user.id && releaseState(item)?.kind === "new" && <ReleaseSeen itemId={item.id} />}
+      {item.ownerId === user.id && item.fitgirlNew && <FitgirlSeen itemId={item.id} />}
 
       {/* Topo: arte com máscara (sem emenda) e conteúdo alinhado ao pé */}
       <section className="relative">
@@ -244,7 +245,7 @@ export default async function ItemPage({ params }: PageProps<"/item/[id]">) {
               {item.kind === "movie" || item.kind === "series"
                 ? "Disponibilidade por JustWatch via TMDB. Notas via OMDb."
                 : item.kind === "game"
-                  ? "Dados via IGDB. Preço via Steam."
+                  ? "Dados via IGDB. Preço via Steam. Repacks via FitGirl."
                   : "Dados via Google Books. Nota via Hardcover."}
               {item.enrichedAt && ` Atualizado em ${item.enrichedAt.toLocaleDateString("pt-BR")}.`}
             </p>
@@ -356,6 +357,7 @@ function LinkPill({ href, children }: { href: string; children: React.ReactNode 
 
 function GameWhere({ item }: { item: Item }) {
   const p = item.steamPrice;
+  const fgDate = item.fitgirlPublishedAt ? item.fitgirlPublishedAt.toLocaleDateString("pt-BR") : null;
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap gap-2">
@@ -365,9 +367,31 @@ function GameWhere({ item }: { item: Item }) {
             {p?.discountPercent ? <span className="rounded-md bg-success px-1.5 text-[12px] font-bold text-black">-{p.discountPercent}%</span> : null}
           </LinkPill>
         )}
+        {item.fitgirlUrl ? (
+          <a
+            href={item.fitgirlUrl}
+            target="_blank"
+            rel="noreferrer"
+            title={item.fitgirlTitle ?? undefined}
+            className="tap inline-flex h-11 items-center gap-2 rounded-full border border-emerald-400/30 bg-emerald-400/15 px-5 text-[14px] font-medium text-emerald-300 transition-colors hover:bg-emerald-400/20"
+          >
+            FitGirl Repacks
+            {item.fitgirlNew && <span className="rounded-md bg-emerald-400 px-1.5 text-[11px] font-bold uppercase text-black">Novo!</span>}
+            {fgDate && <span className="text-[12px] text-emerald-200/70">· {fgDate}</span>}
+            <ExternalLink size={13} className="text-emerald-300/70" />
+          </a>
+        ) : item.fitgirlCheckedAt ? (
+          <span
+            title={`Conferido na FitGirl em ${item.fitgirlCheckedAt.toLocaleDateString("pt-BR")}`}
+            className="inline-flex h-11 items-center rounded-full border border-white/10 bg-white/[0.03] px-5 text-[14px] text-white/45"
+          >
+            FitGirl · Não disponível
+          </span>
+        ) : null}
         {item.platforms.includes("Switch") && <LinkPill href={`https://www.nintendo.com/pt-br/search/#q=${encodeURIComponent(item.title)}`}>eShop</LinkPill>}
         {item.gamePass && <span className="inline-flex h-11 items-center rounded-full bg-success/15 px-5 text-[14px] font-medium text-success">Game Pass (nuvem)</span>}
       </div>
+      {item.fitgirlUrl && item.fitgirlTitle && <p className="text-[12.5px] text-white/50">Repack: {item.fitgirlTitle}</p>}
       {item.platforms.length > 0 && <p className="text-[13px] text-white/45">Lançado para {item.platforms.join(", ")}</p>}
     </div>
   );

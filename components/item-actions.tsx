@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { Check, Heart, Loader2, MoreHorizontal, Pencil, Plus, RefreshCw, Replace, Tag, Trash2 } from "lucide-react";
-import { copyToMine, deleteItem, markDone, markReleaseSeen, reenrich, setItemTags, togglePin, undoDone, updateNotes } from "@/app/actions";
+import { copyToMine, deleteItem, markDone, markFitgirlSeen, markReleaseSeen, reenrich, setItemTags, togglePin, undoDone, updateNotes } from "@/app/actions";
 import type { Kind } from "@/lib/db/schema";
 import { STATS_MIN } from "@/lib/kinds";
 import { useAmbient, useBacklog } from "./backlog-context";
@@ -17,6 +17,14 @@ const DONE_LABEL: Record<Kind, string> = { movie: "Já vi", series: "Já vi", ga
 export function ReleaseSeen({ itemId }: { itemId: string }) {
   useEffect(() => {
     markReleaseSeen(itemId).catch(() => {});
+  }, [itemId]);
+  return null;
+}
+
+/** Abriu um jogo que acabou de sair na FitGirl: tira o destaque "Saiu na FitGirl!" da lista */
+export function FitgirlSeen({ itemId }: { itemId: string }) {
+  useEffect(() => {
+    markFitgirlSeen(itemId).catch(() => {});
   }, [itemId]);
   return null;
 }

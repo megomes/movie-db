@@ -3,6 +3,7 @@ import { normalize, similarity } from "@/lib/sources/http";
 import { getTmdbDetails, searchTmdb } from "@/lib/sources/tmdb";
 import { getOmdbRatings } from "@/lib/sources/omdb";
 import { getIgdbDetails, getSteamPrice, PLATFORM, searchIgdb } from "@/lib/sources/igdb";
+import { findFitgirlMatchInDb, hasFitgirlCatalog } from "@/lib/sources/fitgirl";
 import { getBookDetails, searchBooks } from "@/lib/sources/books";
 import { analyzeCover, fallbackBookCover } from "@/lib/palette";
 
@@ -62,6 +63,19 @@ export async function enrich(kind: Kind, externalId: string, hint: SearchHint = 
           data.steamPrice = await getSteamPrice(data.steamAppId);
         } catch {
           data.steamPrice = null;
+        }
+      }
+      if (data.title) {
+        try {
+          if (await hasFitgirlCatalog()) {
+            const fg = await findFitgirlMatchInDb(data.title, data.originalTitle);
+            data.fitgirlUrl = fg?.url ?? null;
+            data.fitgirlTitle = fg?.title ?? null;
+            data.fitgirlPublishedAt = fg?.publishedAt ?? null;
+            data.fitgirlCheckedAt = new Date();
+          }
+        } catch {
+          // Falha ao consultar catálogo local da FitGirl não impede o cadastro
         }
       }
       break;

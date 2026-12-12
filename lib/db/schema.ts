@@ -106,6 +106,13 @@ export const items = pgTable(
     hiddenPlatforms: text("hidden_platforms").array().notNull().default([]),
     gamePass: boolean("game_pass").notNull().default(false),
     steamPrice: jsonb("steam_price").$type<SteamPrice | null>(),
+    // FitGirl Repacks: link do repack se existir na base; fitgirlCheckedAt confirma que já foi conferido (mesmo quando não existe)
+    fitgirlUrl: text("fitgirl_url"),
+    fitgirlTitle: text("fitgirl_title"),
+    fitgirlPublishedAt: timestamp("fitgirl_published_at", { withTimezone: true }),
+    fitgirlCheckedAt: timestamp("fitgirl_checked_at", { withTimezone: true }),
+    // Acabou de sair na FitGirl: destaca na capa/lista até a pessoa abrir o item
+    fitgirlNew: boolean("fitgirl_new").notNull().default(false),
 
     // Livros
     category: text("category"),
@@ -279,5 +286,28 @@ export const pushSubscriptions = pgTable("push_subscriptions", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
+// Catálogo do FitGirl Repacks (de/para local mantido pelo scripts/fitgirl-sync.ts e pelo cron diário).
+// Guarda cada repack publicado na base do site para confirmar rapidamente se um jogo está lá ou não.
+export const fitgirlRepacks = pgTable(
+  "fitgirl_repacks",
+  {
+    postId: integer("post_id").primaryKey(),
+    slug: text("slug").notNull(),
+    title: text("title").notNull(),
+    cleanTitle: text("clean_title").notNull(),
+    normalizedTitle: text("normalized_title").notNull(),
+    url: text("url").notNull(),
+    categories: integer("categories").array().notNull().default([]),
+    publishedAt: timestamp("published_at", { withTimezone: true }).notNull(),
+    modifiedAt: timestamp("modified_at", { withTimezone: true }).notNull(),
+    syncedAt: timestamp("synced_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("fitgirl_repacks_norm_idx").on(t.normalizedTitle),
+    index("fitgirl_repacks_pub_idx").on(t.publishedAt),
+  ],
+);
+
+export type FitgirlRepack = typeof fitgirlRepacks.$inferSelect;
 export type Item = typeof items.$inferSelect;
 export type NewItem = typeof items.$inferInsert;

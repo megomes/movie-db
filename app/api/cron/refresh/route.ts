@@ -3,6 +3,7 @@ import { db, items, profiles, type Availability, type Item } from "@/lib/db";
 import { computeScore } from "@/lib/enrich";
 import { notifyUser, type PushPayload } from "@/lib/push";
 import { igdbRelease, tmdbRelease, type Release } from "@/lib/release";
+import { hasFitgirlCatalog, reconcileItemsWithFitgirl, syncFitgirlCatalog } from "@/lib/sources/fitgirl";
 import { getSteamPrice, igdb } from "@/lib/sources/igdb";
 import { getOmdbRatings } from "@/lib/sources/omdb";
 import { getTmdbProviders } from "@/lib/sources/tmdb";
@@ -119,6 +120,23 @@ export async function GET(req: Request) {
     }
   }
 
+  // FitGirl Repacks: sincronização incremental do catálogo + de/para dos jogos; avisa quando sai lá
+  let fitgirlSynced = 0;
+  let fitgirlNew = 0;
+  try {
+    if (await hasFitgirlCatalog()) {
+      const fgSync = await syncFitgirlCatalog({ full: false, maxPages: 10, delayMs: 200 });
+      fitgirlSynced = fgSync.synced;
+      const rec = await reconcileItemsWithFitgirl({ markNew: true });
+      for (const { item } of rec.newlyAvailable) {
+        push(item.ownerId, item, `${item.title} saiu na FitGirl!`);
+        fitgirlNew++;
+      }
+    }
+  } catch (err) {
+    console.error("refresh fitgirl", err);
+  }
+
   let sent = 0;
   for (const [userId, list] of news) {
     const payload: PushPayload =
@@ -128,5 +146,5 @@ export async function GET(req: Request) {
     sent += (await notifyUser(userId, payload)).sent;
   }
 
-  return Response.json({ avUpdated, gamesUpdated, released, notifications: sent });
+  return Response.json({ avUpdated, gamesUpdated, released, fitgirlSynced, fitgirlNew, notifications: sent });
 }
