@@ -276,3 +276,30 @@ export async function exportBacklogMarkdown() {
   const { backlogMarkdown } = await import("@/lib/backlog-markdown");
   return backlogMarkdown(user.id, user.name);
 }
+
+// ---------- App do Windows e lista de desejos da Steam ----------
+
+// Token novo para o app do Windows (a página /launcher/conectar entrega para o app)
+export async function createLauncherConnection() {
+  const user = await requireUser();
+  const { createLauncherToken } = await import("@/lib/launcher");
+  return createLauncherToken(user.id);
+}
+
+export async function setSteamProfile(input: string) {
+  const user = await requireUser();
+  const { resolveSteamId } = await import("@/lib/launcher");
+  const steamId = input.trim() ? await resolveSteamId(input) : null;
+  if (input.trim() && !steamId) throw new Error("Não achei esse perfil da Steam");
+  await db.update(profiles).set({ steamId }).where(eq(profiles.userId, user.id));
+  refresh();
+  return steamId;
+}
+
+export async function importWishlistNow() {
+  const user = await requireUser();
+  const { importSteamWishlist } = await import("@/lib/launcher");
+  const r = await importSteamWishlist(user.id);
+  refresh();
+  return r;
+}

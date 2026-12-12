@@ -1,0 +1,227 @@
+import "server-only";
+import { createHash, randomBytes } from "node:crypto";
+import { and, eq, inArray, isNotNull, sql } from "drizzle-orm";
+import { db, items, launcherTokens, profiles, switchGames } from "@/lib/db";
+import { enrich, pickMatch } from "@/lib/enrich";
+import { getIgdbScreenshots, igdb, img, searchIgdb } from "@/lib/sources/igdb";
+
+// App do Windows (Backlog Launcher): ele lê o que está instalado no PC e manda para cá.
+// Autentica com um token pessoal criado em /launcher/conectar (só o hash fica no banco).
+
+const hash = (t: string) => createHash("sha256").update(t).digest("hex");
+const allowed = () =>
+  (process.env.ALLOWED_EMAILS ?? "")
+    .split(",")
+    .map((e) => e.trim().toLowerCase())
+    .filter(Boolean);
+
+export async function createLauncherToken(userId: string) {
+  const token = randomBytes(32).toString("base64url");
+  await db.insert(launcherTokens).values({ tokenHash: hash(token), userId });
+  return token;
+}
+
+export async function launcherUser(req: Request): Promise<string | null> {
+  const m = /^Bearer\s+(\S+)$/i.exec(req.headers.get("authorization") ?? "");
+  if (!m) return null;
+  const [row] = await db
+    .select({ userId: launcherTokens.userId, email: profiles.email })
+    .from(launcherTokens)
+    .innerJoin(profiles, eq(profiles.userId, launcherTokens.userId))
+    .where(eq(launcherTokens.tokenHash, hash(m[1])));
+  if (!row || !allowed().includes(row.email.toLowerCase())) return null;
+  await db.update(launcherTokens).set({ lastUsedAt: new Date() }).where(eq(launcherTokens.tokenHash, hash(m[1])));
+  return row.userId;
+}
+
+export type LocalGame = { key: string; title: string; source: "steam" | "xbox" | "pasta"; sizeMb: number; steamAppId?: string };
+export type SyncedGame = {
+  key: string;
+  igdbId: number | null;
+  title: string;
+  coverUrl: string | null;
+  screenshots: string[];
+  backlog: { itemId: string; done: boolean; pinned: boolean } | null;
+};
+
+// IGDB: jogo de cada app da Steam (uid = appid)
+async function igdbBySteam(appIds: string[]) {
+  const out = new Map<string, number>();
+  for (let i = 0; i < appIds.length; i += 50) {
+    const chunk = appIds.slice(i, i + 50);
+    const rows = await igdb<{ game: number; uid: string }[]>(
+      "external_games",
+      `fields game,uid; where external_game_source = 1 & uid = (${chunk.map((u) => `"${u}"`).join(",")}); limit 500;`,
+    );
+    for (const r of rows) if (!out.has(r.uid)) out.set(r.uid, r.game);
+  }
+  return out;
+}
+
+async function igdbCovers(ids: number[]) {
+  const out = new Map<number, { name: string; cover: string | null }>();
+  for (let i = 0; i < ids.length; i += 100) {
+    const chunk = ids.slice(i, i + 100);
+    const rows = await igdb<{ id: number; name: string; cover?: { image_id: string } }[]>(
+      "games",
+      `fields name,cover.image_id; where id = (${chunk.join(",")}); limit 500;`,
+    );
+    for (const r of rows) out.set(r.id, { name: r.name, cover: img(r.cover?.image_id, "cover_big_2x") });
+  }
+  return out;
+}
+
+// Nome da pasta/pacote vira jogo do IGDB; só aceita quando a escolha é confiável
+async function igdbByName(title: string) {
+  const clean = title.replace(/[™®©]/g, "").replace(/\s+/g, " ").trim();
+  const cands = await searchIgdb(clean).catch(() => []);
+  const { best, confident } = pickMatch("game", clean, cands, { myPlatforms: ["PC"] });
+  return best && confident ? Number(best.externalId) : null;
+}
+
+const MAX_NEW_SEARCHES = 40;
+
+export async function syncInstalled(userId: string, games: LocalGame[]): Promise<SyncedGame[]> {
+  const list = games.filter((g) => g.key && g.title?.trim()).slice(0, 2000);
+  const existing = await db
+    .select()
+    .from(switchGames)
+    .where(and(eq(switchGames.ownerId, userId), eq(switchGames.platform, "pc")));
+  const byKey = new Map(existing.filter((r) => r.launcherKey).map((r) => [r.launcherKey!, r]));
+
+  // 1) igdbId de cada jogo: o que já estava registrado, depois Steam (exato), depois busca por nome
+  const igdbOf = new Map<string, number | null>();
+  for (const g of list) {
+    const row = byKey.get(g.key);
+    if (row?.igdbId) igdbOf.set(g.key, row.igdbId);
+  }
+  const steamTodo = list.filter((g) => !igdbOf.has(g.key) && g.steamAppId);
+  if (steamTodo.length) {
+    const map = await igdbBySteam(steamTodo.map((g) => g.steamAppId!));
+    for (const g of steamTodo) if (map.has(g.steamAppId!)) igdbOf.set(g.key, map.get(g.steamAppId!)!);
+  }
+  let searches = 0;
+  for (const g of list) {
+    if (igdbOf.has(g.key) || searches >= MAX_NEW_SEARCHES) continue;
+    // Já tentado antes sem sucesso (linha sem igdbId): não busca de novo a cada sync
+    if (byKey.has(g.key)) continue;
+    searches++;
+    igdbOf.set(g.key, await igdbByName(g.title));
+  }
+
+  // 2) Capa, nome oficial e screenshots só para os jogos novos (os antigos já têm)
+  const fresh = [...new Set(list.map((g) => igdbOf.get(g.key)).filter((id): id is number => !!id && !existing.some((r) => r.igdbId === id && r.coverUrl)))];
+  const [covers, shots] = await Promise.all([igdbCovers(fresh), getIgdbScreenshots(fresh, 6).catch(() => new Map<number, string[]>())]);
+
+  // 3) Grava: um registro por jogo instalado (os sem igdbId ficam guardados para não buscar de novo)
+  const seen = new Set<number>();
+  for (const g of list) {
+    const id = igdbOf.get(g.key) ?? null;
+    if (id && seen.has(id)) continue;
+    if (id) seen.add(id);
+    const old = byKey.get(g.key) ?? (id ? existing.find((r) => r.igdbId === id) : undefined);
+    const meta = id ? covers.get(id) : undefined;
+    const values = {
+      title: meta?.name ?? old?.title ?? g.title.trim(),
+      sizeMb: Math.max(1, Math.round(g.sizeMb || old?.sizeMb || 1)),
+      igdbId: id,
+      coverUrl: meta?.cover ?? old?.coverUrl ?? null,
+      screenshots: (id && shots.get(id)) || old?.screenshots || [],
+      launcherKey: g.key,
+    };
+    if (old) await db.update(switchGames).set(values).where(eq(switchGames.id, old.id));
+    else
+      await db
+        .insert(switchGames)
+        .values({ ownerId: userId, platform: "pc", ...values })
+        .onConflictDoUpdate({ target: [switchGames.ownerId, switchGames.platform, switchGames.title], set: values });
+  }
+
+  // 4) O que o app tinha registrado e não está mais no PC sai (os registrados à mão ficam)
+  const keys = new Set(list.map((g) => g.key));
+  const gone = existing.filter((r) => r.launcherKey && !keys.has(r.launcherKey)).map((r) => r.id);
+  if (gone.length) await db.delete(switchGames).where(inArray(switchGames.id, gone));
+
+  // 5) Resposta: dados de cada jogo + se está no backlog
+  const rows = await db
+    .select()
+    .from(switchGames)
+    .where(and(eq(switchGames.ownerId, userId), eq(switchGames.platform, "pc"), isNotNull(switchGames.launcherKey)));
+  const ids = rows.map((r) => r.igdbId).filter((x): x is number => !!x);
+  const backlog = ids.length
+    ? await db
+        .select({ id: items.id, igdbId: items.igdbId, doneAt: items.doneAt, pinned: items.pinned })
+        .from(items)
+        .where(and(eq(items.ownerId, userId), inArray(items.igdbId, ids)))
+    : [];
+  const rowByKey = new Map(rows.map((r) => [r.launcherKey!, r]));
+  return list.map((g) => {
+    const r = rowByKey.get(g.key) ?? rows.find((x) => x.igdbId && x.igdbId === igdbOf.get(g.key));
+    const b = r?.igdbId ? backlog.find((x) => x.igdbId === r.igdbId) : undefined;
+    return {
+      key: g.key,
+      igdbId: r?.igdbId ?? null,
+      title: r?.igdbId ? r.title : g.title,
+      coverUrl: r?.coverUrl ?? null,
+      screenshots: r?.screenshots ?? [],
+      backlog: b ? { itemId: b.id, done: !!b.doneAt, pinned: b.pinned } : null,
+    };
+  });
+}
+
+// ---------- Lista de desejos da Steam ----------
+
+export async function saveSteamId(userId: string, steamId: string) {
+  if (!/^\d{17}$/.test(steamId)) return;
+  await db.update(profiles).set({ steamId }).where(and(eq(profiles.userId, userId), sql`${profiles.steamId} is distinct from ${steamId}`));
+}
+
+// Aceita SteamID64, link do perfil (/profiles/123 ou /id/nome) ou o nome personalizado
+export async function resolveSteamId(input: string): Promise<string | null> {
+  const s = input.trim();
+  const id = /(\d{17})/.exec(s)?.[1];
+  if (id) return id;
+  const vanity = /\/id\/([^/?#]+)/.exec(s)?.[1] ?? (/^[\w-]{2,32}$/.test(s) ? s : null);
+  if (!vanity) return null;
+  const xml = await fetch(`https://steamcommunity.com/id/${encodeURIComponent(vanity)}?xml=1`).then((r) => r.text()).catch(() => "");
+  return /<steamID64>(\d{17})<\/steamID64>/.exec(xml)?.[1] ?? null;
+}
+
+type WishItem = { appid: number; priority?: number; date_added?: number };
+
+export async function importSteamWishlist(userId: string, max = 25) {
+  const [p] = await db.select({ steamId: profiles.steamId }).from(profiles).where(eq(profiles.userId, userId));
+  if (!p?.steamId) return { ok: false as const, reason: "sem-steam" as const };
+  const res = await fetch(`https://api.steampowered.com/IWishlistService/GetWishlist/v1/?steamid=${p.steamId}`);
+  if (!res.ok) return { ok: false as const, reason: "steam-fora" as const };
+  const wish = ((await res.json()) as { response?: { items?: WishItem[] } }).response?.items ?? [];
+  await db.update(profiles).set({ steamWishlistAt: new Date() }).where(eq(profiles.userId, userId));
+  if (!wish.length) return { ok: true as const, total: 0, added: [] as string[], pending: 0 };
+
+  // O que já está no backlog (por app da Steam ou pelo jogo do IGDB), visto ou não, fica de fora
+  const mine = await db
+    .select({ steamAppId: items.steamAppId, igdbId: items.igdbId })
+    .from(items)
+    .where(and(eq(items.ownerId, userId), eq(items.kind, "game")));
+  const haveSteam = new Set(mine.map((m) => m.steamAppId).filter(Boolean));
+  const haveIgdb = new Set(mine.map((m) => m.igdbId).filter(Boolean));
+  const todo = wish
+    .sort((a, b) => (a.priority ?? 9999) - (b.priority ?? 9999))
+    .map((w) => String(w.appid))
+    .filter((a) => !haveSteam.has(a));
+  const map = await igdbBySteam(todo);
+  const toAdd = todo.map((a) => map.get(a)).filter((id): id is number => !!id && !haveIgdb.has(id));
+  const unique = [...new Set(toAdd)];
+
+  const added: string[] = [];
+  for (const id of unique.slice(0, max)) {
+    try {
+      const data = await enrich("game", String(id));
+      await db.insert(items).values({ title: "", ...data, kind: "game", ownerId: userId, source: "steam-wishlist", matchStatus: "matched", myPlatforms: ["PC"] });
+      added.push(data.title ?? String(id));
+    } catch {
+      // um jogo com problema no IGDB não impede os outros
+    }
+  }
+  return { ok: true as const, total: wish.length, added, pending: Math.max(0, unique.length - max) };
+}

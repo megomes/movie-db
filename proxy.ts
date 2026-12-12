@@ -31,6 +31,6 @@ export default async function proxy(request: NextRequest) {
 export const config = {
   matcher: [
     // Tudo, menos login (e o callback dele em /auth/), APIs públicas, assets e arquivos do PWA
-    "/((?!api/cron|auth|sem-acesso|_next/static|_next/image|icon|apple-icon|icons|manifest.webmanifest|sw.js).*)",
+    "/((?!api/cron|api/launcher|auth|sem-acesso|_next/static|_next/image|icon|apple-icon|icons|manifest.webmanifest|sw.js).*)",
   ],
 };

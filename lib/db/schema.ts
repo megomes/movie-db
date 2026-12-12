@@ -176,6 +176,9 @@ export const switchGames = pgTable(
     coverUrl: text("cover_url"),
     // Screenshots do IGDB (passeia por elas com o mouse na capa)
     screenshots: text("screenshots").array().notNull().default([]),
+    // Preenchido quando quem registrou foi o app do Windows ("steam:123", "xbox:Pkg", "pasta:C:\\Games\\X").
+    // O app é a fonte da verdade desses: o que sumiu do PC sai daqui; os registrados à mão ficam.
+    launcherKey: text("launcher_key"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [uniqueIndex("switch_games_owner_platform_title").on(t.ownerId, t.platform, t.title)],
@@ -249,7 +252,18 @@ export const profiles = pgTable("profiles", {
   name: text("name"),
   image: text("image"),
   providerIds: integer("provider_ids").array().notNull().default([]),
+  // SteamID64 (o app do Windows descobre sozinho) para importar a lista de desejos pública
+  steamId: text("steam_id"),
+  steamWishlistAt: timestamp("steam_wishlist_at", { withTimezone: true }),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+// Tokens do app do Windows (Backlog Launcher). Guarda só o hash; o token vai uma vez para o app.
+export const launcherTokens = pgTable("launcher_tokens", {
+  tokenHash: text("token_hash").primaryKey(),
+  userId: text("user_id").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  lastUsedAt: timestamp("last_used_at", { withTimezone: true }),
 });
 
 export const pushSubscriptions = pgTable("push_subscriptions", {

@@ -4,7 +4,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useState, useSyncExternalStore, useTransition } from "react";
 import { Bell, BellOff, Check, LogOut, Loader2 } from "lucide-react";
-import { removePushSubscription, savePushSubscription, saveProviders, sendTestPush } from "@/app/actions";
+import { importWishlistNow, removePushSubscription, savePushSubscription, saveProviders, sendTestPush, setSteamProfile } from "@/app/actions";
 import { authClient } from "@/lib/auth/client";
 import type { Provider } from "@/lib/db/schema";
 import { DEFAULT_SHOT_SPEED, readShotSpeed, SHOT_SPEED_KEY, SHOT_SPEEDS } from "./hold-scrub";
@@ -191,6 +191,71 @@ export function ShotSpeedPicker() {
           </button>
         );
       })}
+    </div>
+  );
+}
+
+// Lista de desejos da Steam: perfil (o app do Windows preenche sozinho) e importação na hora
+export function SteamWishlist({ steamId, lastAt }: { steamId: string | null; lastAt: string | null }) {
+  const router = useRouter();
+  const [value, setValue] = useState(steamId ?? "");
+  const [msg, setMsg] = useState<string | null>(null);
+  const [pending, start] = useTransition();
+
+  function save() {
+    setMsg(null);
+    start(async () => {
+      try {
+        const id = await setSteamProfile(value);
+        setValue(id ?? "");
+        setMsg(id ? "Perfil salvo." : "Perfil removido.");
+        router.refresh();
+      } catch (e) {
+        setMsg((e as Error).message);
+      }
+    });
+  }
+
+  function importNow() {
+    setMsg(null);
+    start(async () => {
+      const r = await importWishlistNow();
+      if (!r.ok) setMsg(r.reason === "sem-steam" ? "Salve o perfil da Steam primeiro." : "A Steam não respondeu. Tente de novo daqui a pouco.");
+      else if (!r.total) setMsg("A lista veio vazia. Na Steam, deixe \u201cDetalhes dos jogos\u201d como público (Perfil > Editar perfil > Privacidade).");
+      else
+        setMsg(
+          r.added.length
+            ? `Entraram ${r.added.length}: ${r.added.slice(0, 6).join(", ")}${r.added.length > 6 ? "…" : ""}${r.pending ? ` (mais ${r.pending} na próxima)` : ""}`
+            : `Tudo dos ${r.total} jogos da lista já está no backlog.`,
+        );
+      router.refresh();
+    });
+  }
+
+  return (
+    <div className="space-y-3">
+      <label className="block text-[13px] font-medium text-text-2" htmlFor="steam-profile">
+        Perfil da Steam (link, SteamID ou nome personalizado)
+      </label>
+      <div className="flex flex-wrap gap-2">
+        <input
+          id="steam-profile"
+          value={value}
+          onChange={(e) => setValue(e.target.value)}
+          placeholder="steamcommunity.com/id/seu-nome"
+          className="glass min-w-0 flex-1 rounded-xl px-3.5 py-2.5 text-[14px] outline-none focus:ring-2 focus:ring-accent"
+        />
+        <button onClick={save} disabled={pending} className="glass press rounded-xl px-4 py-2.5 text-[14px] font-semibold">
+          Salvar perfil
+        </button>
+        <button onClick={importNow} disabled={pending || !steamId} className="btn-accent press inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-[14px] font-semibold disabled:opacity-50">
+          {pending && <Loader2 size={15} className="animate-spin" />}
+          Importar lista de desejos
+        </button>
+      </div>
+      <p className="text-[13px] text-text-2">
+        {msg ?? (lastAt ? `Última importação: ${new Date(lastAt).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}.` : "O app do Windows importa sozinho uma vez por dia.")}
+      </p>
     </div>
   );
 }
