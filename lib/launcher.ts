@@ -190,12 +190,19 @@ export async function resolveSteamId(input: string): Promise<string | null> {
 
 type WishItem = { appid: number; priority?: number; date_added?: number };
 
-export async function importSteamWishlist(userId: string, max = 25) {
-  const [p] = await db.select({ steamId: profiles.steamId }).from(profiles).where(eq(profiles.userId, userId));
-  if (!p?.steamId) return { ok: false as const, reason: "sem-steam" as const };
-  const res = await fetch(`https://api.steampowered.com/IWishlistService/GetWishlist/v1/?steamid=${p.steamId}`);
-  if (!res.ok) return { ok: false as const, reason: "steam-fora" as const };
-  const wish = ((await res.json()) as { response?: { items?: WishItem[] } }).response?.items ?? [];
+// appIds: lista vinda do app do Windows logado na Steam (funciona com a lista privada).
+// Sem ela, usa a API pública (só funciona se a lista for pública).
+export async function importSteamWishlist(userId: string, max = 25, appIds?: string[]) {
+  let wish: WishItem[];
+  if (appIds) {
+    wish = appIds.filter((a) => /^\d+$/.test(a)).map((a) => ({ appid: Number(a) }));
+  } else {
+    const [p] = await db.select({ steamId: profiles.steamId }).from(profiles).where(eq(profiles.userId, userId));
+    if (!p?.steamId) return { ok: false as const, reason: "sem-steam" as const };
+    const res = await fetch(`https://api.steampowered.com/IWishlistService/GetWishlist/v1/?steamid=${p.steamId}`);
+    if (!res.ok) return { ok: false as const, reason: "steam-fora" as const };
+    wish = ((await res.json()) as { response?: { items?: WishItem[] } }).response?.items ?? [];
+  }
   await db.update(profiles).set({ steamWishlistAt: new Date() }).where(eq(profiles.userId, userId));
   if (!wish.length) return { ok: true as const, total: 0, added: [] as string[], pending: 0 };
 
@@ -286,4 +293,13 @@ export async function gameArt(list: ArtQuery[]): Promise<Art[]> {
     });
   }
   return list.map((g) => artCache.get(g.key)).filter((x): x is Art => !!x);
+}
+
+// Jogos do backlog (não zerados) que existem na Steam: o app do Windows põe na lista de desejos os que entrarem
+export async function backlogSteamApps(userId: string) {
+  const rows = await db
+    .select({ steamAppId: items.steamAppId, title: items.title })
+    .from(items)
+    .where(and(eq(items.ownerId, userId), eq(items.kind, "game"), isNotNull(items.steamAppId), sql`${items.doneAt} is null`));
+  return rows.filter((r) => r.steamAppId).map((r) => ({ appId: r.steamAppId!, title: r.title }));
 }

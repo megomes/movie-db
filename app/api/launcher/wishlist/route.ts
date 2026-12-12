@@ -1,13 +1,16 @@
 import { revalidatePath } from "next/cache";
-import { importSteamWishlist, launcherUser } from "@/lib/launcher";
+import { backlogSteamApps, importSteamWishlist, launcherUser } from "@/lib/launcher";
 
-// Importa a lista de desejos pública da Steam para o backlog (o app do Windows chama uma vez por dia)
+// Lista de desejos da Steam <-> backlog. O app do Windows manda os appids novos da lista (logado na Steam)
+// e recebe os jogos do backlog que estão na Steam, para pôr na lista de desejos.
 export const maxDuration = 300;
 
 export async function POST(req: Request) {
   const userId = await launcherUser(req);
   if (!userId) return Response.json({ error: "token inválido" }, { status: 401 });
-  const result = await importSteamWishlist(userId);
+  const body = (await req.json().catch(() => null)) as { appIds?: string[] } | null;
+  const appIds = Array.isArray(body?.appIds) ? body.appIds.map(String).slice(0, 5000) : undefined;
+  const result = await importSteamWishlist(userId, 40, appIds);
   if (result.ok && result.added.length) revalidatePath("/", "layout");
-  return Response.json(result);
+  return Response.json({ ...result, backlog: await backlogSteamApps(userId) });
 }
