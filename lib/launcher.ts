@@ -72,11 +72,12 @@ async function igdbCovers(ids: number[]) {
 }
 
 // Nome da pasta/pacote vira jogo do IGDB; só aceita quando a escolha é confiável
-async function igdbByName(title: string) {
-  const clean = title.replace(/[™®©]/g, "").replace(/\s+/g, " ").trim();
+async function igdbByName(title: string, loose = false) {
+  const clean = title.replace(/[™®©]/g, "").replace(/\s*[-:]\s*(complete|definitive|goty|game of the year)\b.*$/i, "").replace(/\s+/g, " ").trim();
   const cands = await searchIgdb(clean).catch(() => []);
   const { best, confident } = pickMatch("game", clean, cands, { myPlatforms: ["PC"] });
-  return best && confident ? Number(best.externalId) : null;
+  // Para arte vale o melhor candidato da busca (uma capa parecida é melhor que nenhuma)
+  return best && (confident || loose) ? Number(best.externalId) : null;
 }
 
 const MAX_NEW_SEARCHES = 40;
@@ -224,4 +225,65 @@ export async function importSteamWishlist(userId: string, max = 25) {
     }
   }
   return { ok: true as const, total: wish.length, added, pending: Math.max(0, unique.length - max) };
+}
+
+// ---------- Arte dos jogos (capa, fundo, logo) só do IGDB ----------
+
+export type ArtQuery = { key: string; title: string; steamAppId?: string | null };
+export type Art = { key: string; igdbId: number | null; title: string | null; cover: string | null; hero: string | null; logo: string | null; screenshots: string[] };
+
+type ArtGame = {
+  id: number;
+  name: string;
+  cover?: { image_id: string };
+  artworks?: { image_id: string; alpha_channel?: boolean; width?: number; height?: number; artwork_type?: number }[];
+  screenshots?: { image_id: string }[];
+};
+
+const artCache = new Map<string, Art>();
+
+export async function gameArt(list: ArtQuery[]): Promise<Art[]> {
+  const todo = list.filter((g) => g.key && g.title && !artCache.has(g.key)).slice(0, 400);
+  const igdbOf = new Map<string, number | null>();
+  const steam = todo.filter((g) => g.steamAppId);
+  if (steam.length) {
+    const map = await igdbBySteam(steam.map((g) => g.steamAppId!));
+    for (const g of steam) if (map.has(g.steamAppId!)) igdbOf.set(g.key, map.get(g.steamAppId!)!);
+  }
+  let searches = 0;
+  for (const g of todo) {
+    if (igdbOf.has(g.key) || searches >= 80) continue;
+    searches++;
+    igdbOf.set(g.key, await igdbByName(g.title, true));
+  }
+  const ids = [...new Set([...igdbOf.values()].filter((x): x is number => !!x))];
+  const games = new Map<number, ArtGame>();
+  for (let i = 0; i < ids.length; i += 100) {
+    const rows = await igdb<ArtGame[]>(
+      "games",
+      `fields name,cover.image_id,artworks.image_id,artworks.alpha_channel,artworks.width,artworks.height,artworks.artwork_type,screenshots.image_id; where id = (${ids.slice(i, i + 100).join(",")}); limit 500;`,
+    );
+    for (const r of rows) games.set(r.id, r);
+  }
+  const ART_PREF = [2, 1, 4, 3];
+  for (const g of todo) {
+    const id = igdbOf.get(g.key) ?? null;
+    if (!igdbOf.has(g.key)) continue; // não buscado ainda (limite): tenta na próxima
+    const d = id ? games.get(id) : undefined;
+    const scenic = (d?.artworks ?? [])
+      .filter((a) => !a.alpha_channel && (a.width ?? 0) >= 1200 && (a.width ?? 0) / (a.height ?? 1) >= 1.4)
+      .sort((a, b) => (ART_PREF.indexOf(a.artwork_type ?? 1) + 9) % 9 - (ART_PREF.indexOf(b.artwork_type ?? 1) + 9) % 9);
+    const logo = d?.artworks?.find((a) => a.alpha_channel && a.artwork_type === 5) ?? d?.artworks?.find((a) => a.alpha_channel && a.artwork_type === 7);
+    const heroId = scenic[0]?.image_id ?? d?.screenshots?.[0]?.image_id;
+    artCache.set(g.key, {
+      key: g.key,
+      igdbId: id,
+      title: d?.name ?? null,
+      cover: img(d?.cover?.image_id, "cover_big_2x"),
+      hero: img(heroId, "1080p"),
+      logo: logo ? `https://images.igdb.com/igdb/image/upload/t_logo_med/${logo.image_id}.png` : null,
+      screenshots: (d?.screenshots ?? []).slice(0, 6).map((s) => img(s.image_id, "1080p")!),
+    });
+  }
+  return list.map((g) => artCache.get(g.key)).filter((x): x is Art => !!x);
 }
