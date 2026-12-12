@@ -218,6 +218,19 @@ export async function importSteamWishlist(userId: string, max = 25, appIds?: str
     .map((w) => String(w.appid))
     .filter((a) => !haveSteam.has(a));
   const map = await igdbBySteam(todo);
+  // Sem ligação Steam -> IGDB (jogo novo, edição "Complete"...): procura pelo nome da loja (DLCs ficam de fora)
+  for (const a of todo.filter((x) => !map.has(x)).slice(0, 20)) {
+    try {
+      const r = await fetch(`https://store.steampowered.com/api/appdetails?appids=${a}&filters=basic`);
+      const d = ((await r.json()) as Record<string, { success: boolean; data?: { type: string; name: string } }>)[a];
+      if (d?.success && d.data?.type === "game") {
+        const id = await igdbByName(d.data.name);
+        if (id) map.set(a, id);
+      }
+    } catch {
+      // segue sem esse
+    }
+  }
   const toAdd = todo.map((a) => map.get(a)).filter((id): id is number => !!id && !haveIgdb.has(id));
   const unique = [...new Set(toAdd)];
 
