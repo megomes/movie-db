@@ -6,7 +6,7 @@ import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { AnimatePresence, LayoutGroup, motion } from "motion/react";
-import { ArrowDownAZ, Baby, Check, ChevronDown, ChevronRight, Clock, Compass, HardDrive, Plus, Search, Shuffle, Sparkles, Star, X } from "lucide-react";
+import { ArrowDownAZ, Baby, Check, ChevronDown, ChevronRight, Clock, Compass, Download, HardDrive, Plus, Search, Shuffle, Sparkles, Star, X } from "lucide-react";
 import { COLLECTIONS, FAMILY_LIST } from "@/lib/collections";
 import type { Kind } from "@/lib/db/schema";
 import { normalize } from "@/lib/sources/http";
@@ -264,12 +264,19 @@ export function ListBrowser({
     return nq ? ctx.family.filter((i) => normalize([i.title, ...i.creators].join(" ")).includes(nq)) : ctx.family;
   }, [readOnly, mode, kind, q, ctx.family]);
 
+  const fitgirlCount = useMemo(
+    () =>
+      kind === "game"
+        ? ofKind.filter((i) => !!i.fitgirlUrl && (!filter.tag || filterTagsOf(i).includes(filter.tag))).length
+        : 0,
+    [kind, ofKind, filter.tag, filterTagsOf],
+  );
+
   const quick = [
     { on: onlyPinned, set: setOnlyPinned, label: "♥ Quero muito", show: true },
     // Com a linha de streamings, o "Todos os meus" fica lá
     { on: onlyMine, set: setOnlyMine, label: "No meu streaming", show: !readOnly && streamKinds && !providers.length && ctx.myProviders.length > 0 },
     { on: onlySale, set: setOnlySale, label: "Em promoção", show: kind === "game" },
-    { on: onlyFitgirl, set: setOnlyFitgirl, label: "Na FitGirl", show: kind === "game" },
   ].filter((x) => x.show);
 
   const home = mode === "home";
@@ -412,6 +419,24 @@ export function ListBrowser({
                 </TagChip>
               );
             })}
+            {kind === "game" && g.id === "tag" && (
+              <>
+                <span className="mx-1 h-4 w-px shrink-0 bg-white/15" aria-hidden />
+                <button
+                  onClick={() => setOnlyFitgirl((v) => !v)}
+                  aria-pressed={onlyFitgirl}
+                  title="Mostrar apenas jogos disponíveis na FitGirl Repacks"
+                  className={`tap flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-[13px] font-medium transition-colors ${
+                    onlyFitgirl
+                      ? "bg-emerald-400 text-black shadow-[0_6px_20px_rgb(52_211_153/0.35)]"
+                      : "glass text-emerald-300/90 hover:text-emerald-200"
+                  }`}
+                >
+                  <Download size={13} strokeWidth={2.4} />
+                  FitGirl <span className={onlyFitgirl ? "opacity-70" : "opacity-55"}>{fitgirlCount}</span>
+                </button>
+              </>
+            )}
           </div>
         ))}
       </div>

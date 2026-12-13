@@ -1,7 +1,7 @@
 /* eslint-disable @next/next/no-img-element -- logos, fotos e fundos vêm de CDNs externos */
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { CalendarDays, Clock, ExternalLink, FileText, Gamepad2, Star, Tag, Trophy } from "lucide-react";
+import { CalendarDays, Clock, Download, ExternalLink, FileText, Gamepad2, Star, Tag, Trophy } from "lucide-react";
 import { Cover } from "@/components/cover";
 import { AmbientColor, FitgirlSeen, ReleaseSeen, CopyButton, DoneBadge, DoneButton, ItemMenu, ItemTags, NotesEditor, PinButton } from "@/components/item-actions";
 import { BackButton, GameInstallButton } from "@/components/game-actions";
@@ -125,6 +125,17 @@ export default async function ItemPage({ params }: PageProps<"/item/[id]">) {
               {!mine && owner && <p className="mb-2 text-[13px] font-medium text-accent-2">Do backlog de {owner.name?.split(" ")[0]}</p>}
               <div className="flex flex-wrap items-center gap-2">
                 <span className="glass rounded-full px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.14em]">{KIND_META[item.kind].label}</span>
+                {item.kind === "game" && item.fitgirlUrl && (
+                  <a
+                    href={item.fitgirlUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    title={item.fitgirlTitle ?? "Disponível na FitGirl Repacks"}
+                    className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/35 bg-emerald-400/20 px-3 py-1 text-[11.5px] font-semibold text-emerald-300 transition-colors hover:bg-emerald-400/30"
+                  >
+                    <Download size={12} strokeWidth={2.5} /> Na FitGirl
+                  </a>
+                )}
                 <ItemTags itemId={item.id} kind={item.kind} title={item.title} cover={coverThumb} tagIds={mine && !collection ? item.tagIds : []} editable={mine && !collection} />
                 {genres.map((g) => (
                   <span key={g} className="glass rounded-full px-3 py-1 text-[12px] text-white/80">
@@ -375,6 +386,7 @@ function GameWhere({ item }: { item: Item }) {
             title={item.fitgirlTitle ?? undefined}
             className="tap inline-flex h-11 items-center gap-2 rounded-full border border-emerald-400/30 bg-emerald-400/15 px-5 text-[14px] font-medium text-emerald-300 transition-colors hover:bg-emerald-400/20"
           >
+            <Download size={15} className="text-emerald-300" />
             FitGirl Repacks
             {item.fitgirlNew && <span className="rounded-md bg-emerald-400 px-1.5 text-[11px] font-bold uppercase text-black">Novo!</span>}
             {fgDate && <span className="text-[12px] text-emerald-200/70">· {fgDate}</span>}

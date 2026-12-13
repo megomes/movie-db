@@ -4,7 +4,7 @@
 import Link from "next/link";
 import { useRef, useState } from "react";
 import { motion, useMotionValue, useSpring, useTransform } from "motion/react";
-import { CalendarClock, HardDrive, Heart } from "lucide-react";
+import { CalendarClock, Download, HardDrive, Heart } from "lucide-react";
 import type { CoverSize } from "@/lib/img";
 import { accessFor, formatMinutes, KIND_META, scoreLabel } from "@/lib/kinds";
 import type { LiteItem } from "@/lib/queries";
@@ -164,9 +164,13 @@ export function Poster({
               <HardDrive size={10} /> {installed}
             </span>
           )}
-          {hasFitgirl && !fitgirlNew && !release && shot == null && (
-            <span className="pointer-events-none absolute bottom-2 right-2 rounded-full bg-emerald-400/90 px-2 py-0.5 text-[10px] font-bold tracking-tight text-black shadow-sm group-hover:opacity-0">
-              FitGirl
+          {hasFitgirl && !fitgirlNew && release?.kind !== "new" && shot == null && (
+            <span
+              title="Disponível na FitGirl Repacks"
+              aria-label="Disponível na FitGirl Repacks"
+              className="pointer-events-none absolute bottom-2 right-2 flex h-6 w-6 items-center justify-center rounded-full bg-emerald-400/95 text-black shadow-md ring-2 ring-black/45 group-hover:opacity-0"
+            >
+              <Download size={12} strokeWidth={2.7} />
             </span>
           )}
           {access.tier === "mine" && !release && !hasFitgirl && <span className="absolute bottom-2 right-2 h-2.5 w-2.5 rounded-full bg-success ring-2 ring-black/50 group-hover:opacity-0" />}
