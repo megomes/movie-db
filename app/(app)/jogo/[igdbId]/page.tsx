@@ -9,7 +9,6 @@ import { displayGenres } from "@/lib/genres";
 import { artSrc } from "@/lib/img";
 import { formatMinutes, formatSize } from "@/lib/kinds";
 import { backlogByIgdb, listSwitchGames } from "@/lib/queries";
-import { findFitgirlMatchInDb } from "@/lib/sources/fitgirl";
 import { getIgdbDetails } from "@/lib/sources/igdb";
 import { requireUser } from "@/lib/session";
 
@@ -37,7 +36,6 @@ export default async function GamePage({ params }: PageProps<"/jogo/[igdbId]">) 
 
   const [game, installed] = await Promise.all([getGame(id), listSwitchGames(user.id)]);
   if (!game?.title) notFound();
-  const fitgirl = await findFitgirlMatchInDb(game.title, game.originalTitle).catch(() => null);
   const onSwitch = installed.find((g) => g.igdbId === id);
   const art = artSrc(game.backdropUrl, "lg");
   const r = game.ratings ?? {};
@@ -111,17 +109,6 @@ export default async function GamePage({ params }: PageProps<"/jogo/[igdbId]">) 
                   installed={onSwitch ? { id: onSwitch.id, sizeMb: onSwitch.sizeMb } : null}
                 />
                 {game.trailer && <TrailerButton videoId={game.trailer} title={game.title} />}
-                {fitgirl && (
-                  <a
-                    href={fitgirl.url}
-                    target="_blank"
-                    rel="noreferrer"
-                    title={fitgirl.title}
-                    className="tap inline-flex h-11 items-center gap-2 rounded-full border border-emerald-400/30 bg-emerald-400/15 px-5 text-[14px] font-medium text-emerald-300 transition-colors hover:bg-emerald-400/20"
-                  >
-                    FitGirl <ExternalLink size={13} className="text-emerald-300/70" />
-                  </a>
-                )}
                 <a
                   href={`https://www.nintendo.com/pt-br/search/#q=${encodeURIComponent(game.title)}`}
                   target="_blank"
