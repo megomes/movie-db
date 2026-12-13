@@ -3,7 +3,8 @@ import { createHash, randomBytes } from "node:crypto";
 import { and, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import { db, items, launcherTokens, profiles, switchGames } from "@/lib/db";
 import { enrich, pickMatch } from "@/lib/enrich";
-import { getIgdbScreenshots, igdb, img, searchIgdb } from "@/lib/sources/igdb";
+import { getIgdbScreenshots, getSteamApp, igdb, img, searchIgdb, type SteamApp } from "@/lib/sources/igdb";
+import { releaseFields, steamRelease } from "@/lib/release";
 
 // App do Windows (Backlog Launcher): ele lê o que está instalado no PC e manda para cá.
 // Autentica com um token pessoal criado em /launcher/conectar (só o hash fica no banco).
@@ -218,15 +219,17 @@ export async function importSteamWishlist(userId: string, max = 25, appIds?: str
     .map((w) => String(w.appid))
     .filter((a) => !haveSteam.has(a));
   const map = await igdbBySteam(todo);
-  // Sem ligação Steam -> IGDB (jogo novo, edição "Complete"...): procura pelo nome da loja (DLCs ficam de fora)
+  // Sem ligação Steam -> IGDB (jogo novo, edição "Complete", DLC...): procura o jogo pelo nome da loja;
+  // se o IGDB ainda não tem (DLC ou lançamento muito novo), entra com os dados da própria Steam
+  const steamOnly: { appId: string; app: SteamApp }[] = [];
   for (const a of todo.filter((x) => !map.has(x)).slice(0, 20)) {
     try {
-      const r = await fetch(`https://store.steampowered.com/api/appdetails?appids=${a}&filters=basic`);
-      const d = ((await r.json()) as Record<string, { success: boolean; data?: { type: string; name: string } }>)[a];
-      if (d?.success && d.data?.type === "game") {
-        const id = await igdbByName(d.data.name);
-        if (id) map.set(a, id);
-      }
+      const app = await getSteamApp(a);
+      if (!app || (app.type !== "game" && app.type !== "dlc")) continue;
+      // DLC não passa pela busca por nome: ela acharia o jogo base
+      const id = app.type === "game" ? await igdbByName(app.name) : null;
+      if (id) map.set(a, id);
+      else steamOnly.push({ appId: a, app });
     } catch {
       // segue sem esse
     }
@@ -242,6 +245,32 @@ export async function importSteamWishlist(userId: string, max = 25, appIds?: str
       added.push(data.title ?? String(id));
     } catch {
       // um jogo com problema no IGDB não impede os outros
+    }
+  }
+  for (const { appId, app } of steamOnly) {
+    try {
+      const assets = `https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/${appId}`;
+      const portrait = `${assets}/library_600x900_2x.jpg`;
+      const hasPortrait = (await fetch(portrait, { method: "HEAD" })).ok;
+      const rel = steamRelease(app.release_date);
+      await db.insert(items).values({
+        kind: "game",
+        title: app.name,
+        steamAppId: appId,
+        year: rel.releaseDate ? Number(rel.releaseDate.slice(0, 4)) : null,
+        ...releaseFields(rel),
+        coverUrl: hasPortrait ? portrait : (app.header_image ?? null),
+        backdropUrl: app.background_raw ?? app.header_image ?? null,
+        overview: app.short_description ?? null,
+        platforms: ["PC"],
+        myPlatforms: ["PC"],
+        ownerId: userId,
+        source: "steam-wishlist",
+        matchStatus: "matched",
+      });
+      added.push(app.name);
+    } catch {
+      // segue sem esse
     }
   }
   return { ok: true as const, total: wish.length, added, pending: Math.max(0, unique.length - max) };
@@ -286,6 +315,7 @@ export async function gameArt(list: ArtQuery[]): Promise<Art[]> {
     for (const r of rows) games.set(r.id, r);
   }
   const ART_PREF = [2, 1, 4, 3];
+  const out = new Map<string, Art>();
   for (const g of todo) {
     const id = igdbOf.get(g.key) ?? null;
     if (!igdbOf.has(g.key)) continue; // não buscado ainda (limite): tenta na próxima
@@ -295,7 +325,7 @@ export async function gameArt(list: ArtQuery[]): Promise<Art[]> {
       .sort((a, b) => (ART_PREF.indexOf(a.artwork_type ?? 1) + 9) % 9 - (ART_PREF.indexOf(b.artwork_type ?? 1) + 9) % 9);
     const logo = d?.artworks?.find((a) => a.alpha_channel && a.artwork_type === 5) ?? d?.artworks?.find((a) => a.alpha_channel && a.artwork_type === 7);
     const heroId = scenic[0]?.image_id ?? d?.screenshots?.[0]?.image_id;
-    artCache.set(g.key, {
+    const art: Art = {
       key: g.key,
       igdbId: id,
       title: d?.name ?? null,
@@ -303,9 +333,12 @@ export async function gameArt(list: ArtQuery[]): Promise<Art[]> {
       hero: img(heroId, "1080p"),
       logo: logo ? `https://images.igdb.com/igdb/image/upload/t_logo_med/${logo.image_id}.png` : null,
       screenshots: (d?.screenshots ?? []).slice(0, 6).map((s) => img(s.image_id, "1080p")!),
-    });
+    };
+    out.set(g.key, art);
+    // Só guarda o que achou com capa: o que faltou é procurado de novo na próxima vez (o IGDB pode ter atualizado)
+    if (art.cover) artCache.set(g.key, art);
   }
-  return list.map((g) => artCache.get(g.key)).filter((x): x is Art => !!x);
+  return list.map((g) => artCache.get(g.key) ?? out.get(g.key)).filter((x): x is Art => !!x);
 }
 
 // Jogos do backlog (não zerados) que existem na Steam: o app do Windows põe na lista de desejos os que entrarem

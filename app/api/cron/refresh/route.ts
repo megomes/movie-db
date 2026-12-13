@@ -2,9 +2,9 @@ import { and, eq, inArray, isNotNull, isNull } from "drizzle-orm";
 import { db, items, profiles, type Availability, type Item } from "@/lib/db";
 import { computeScore } from "@/lib/enrich";
 import { notifyUser, type PushPayload } from "@/lib/push";
-import { igdbRelease, tmdbRelease, type Release } from "@/lib/release";
+import { igdbRelease, steamRelease, tmdbRelease, type Release } from "@/lib/release";
 import { hasFitgirlCatalog, reconcileItemsWithFitgirl, syncFitgirlCatalog } from "@/lib/sources/fitgirl";
-import { getSteamPrice, igdb } from "@/lib/sources/igdb";
+import { getSteamApp, getSteamPrice, igdb } from "@/lib/sources/igdb";
 import { getOmdbRatings } from "@/lib/sources/omdb";
 import { getTmdbProviders } from "@/lib/sources/tmdb";
 
@@ -97,6 +97,11 @@ export async function GET(req: Request) {
     try {
       let r: Release | undefined;
       if (it.kind === "game" && it.igdbId) r = igdbRel.get(it.igdbId);
+      // Só da Steam (DLC ou jogo que o IGDB ainda não tem): data pela loja
+      else if (it.kind === "game" && it.steamAppId) {
+        const app = await getSteamApp(it.steamAppId);
+        if (app) r = steamRelease(app.release_date);
+      }
       else if ((it.kind === "movie" || it.kind === "series") && it.tmdbId) {
         const res = await fetch(`https://api.themoviedb.org/3/${it.kind === "movie" ? "movie" : "tv"}/${it.tmdbId}`, {
           headers: { Authorization: `Bearer ${process.env.TMDB_READ_ACCESS_TOKEN}` },

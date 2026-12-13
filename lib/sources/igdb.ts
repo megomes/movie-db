@@ -149,6 +149,23 @@ export async function getIgdbDetails(id: number | string): Promise<Partial<NewIt
   };
 }
 
+export type SteamApp = {
+  type: string;
+  name: string;
+  header_image?: string;
+  background_raw?: string;
+  short_description?: string;
+  release_date?: { coming_soon?: boolean; date?: string };
+  fullgame?: { appid: string; name: string };
+};
+
+/** Dados da loja da Steam (em inglês, para ler a data) */
+export async function getSteamApp(appId: string): Promise<SteamApp | null> {
+  const r = await fetch(`https://store.steampowered.com/api/appdetails?appids=${appId}&filters=basic,release_date&l=english`);
+  const d = ((await r.json()) as Record<string, { success: boolean; data?: SteamApp }>)[appId];
+  return d?.success && d.data ? d.data : null;
+}
+
 export async function getSteamPrice(appId: string): Promise<SteamPrice | null> {
   type R = Record<string, { success: boolean; data?: { is_free?: boolean; price_overview?: { initial: number; final: number; discount_percent: number; final_formatted: string } } }>;
   const d = await fetchJson<R>(`https://store.steampowered.com/api/appdetails?appids=${appId}&cc=br&l=portuguese&filters=basic,price_overview`);

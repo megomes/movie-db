@@ -29,6 +29,35 @@ export function igdbRelease(first?: number, dates: IgdbDate[] = []): Release {
   return { releaseDate: iso, releaseLabel: label, upcoming: iso > today() };
 }
 
+// Steam (loja em inglês): "9 Dec, 2026", "Dec 9, 2026", "Dec 2026", "Q1 2027", "2027", "To be announced", "Coming soon"
+const EN = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+const pad = (n: number) => String(n).padStart(2, "0");
+const lastDay = (y: number, m: number) => new Date(Date.UTC(y, m, 0)).getUTCDate();
+
+export function steamRelease(r?: { coming_soon?: boolean; date?: string } | null): Release {
+  const t = (r?.date ?? "").trim();
+  const mon = (w: string) => EN.indexOf(w.slice(0, 3).toLowerCase()) + 1;
+  let m: RegExpMatchArray | null;
+  let iso: string | null = null;
+  let label: string | null = null;
+  if ((m = t.match(/^(\d{1,2}) (\w+),? (\d{4})$/)) && mon(m[2])) iso = `${m[3]}-${pad(mon(m[2]))}-${pad(+m[1])}`;
+  else if ((m = t.match(/^(\w+) (\d{1,2}),? (\d{4})$/)) && mon(m[1])) iso = `${m[3]}-${pad(mon(m[1]))}-${pad(+m[2])}`;
+  else if ((m = t.match(/^(\w+),? (\d{4})$/)) && mon(m[1])) {
+    iso = `${m[2]}-${pad(mon(m[1]))}-${lastDay(+m[2], mon(m[1]))}`;
+    label = `${MONTHS[mon(m[1]) - 1]} ${m[2]}`;
+  } else if ((m = t.match(/^Q([1-4]) (\d{4})$/i))) {
+    const q = +m[1];
+    iso = `${m[2]}-${pad(q * 3)}-${lastDay(+m[2], q * 3)}`;
+    label = `${q}º tri ${m[2]}`;
+  } else if ((m = t.match(/^(\d{4})$/))) {
+    iso = `${m[1]}-12-31`;
+    label = m[1];
+  }
+  if (iso) return { releaseDate: iso, releaseLabel: label ?? dayLabel(iso), upcoming: iso > today() };
+  const upcoming = !!r?.coming_soon;
+  return { releaseDate: null, releaseLabel: upcoming ? "Sem data" : null, upcoming };
+}
+
 const TMDB_RELEASED = new Set(["Released", "Returning Series", "Ended", "Canceled"]);
 
 export function tmdbRelease(date: string | undefined | null, status: string | undefined): Release {
