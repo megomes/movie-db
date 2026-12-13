@@ -249,9 +249,20 @@ export async function importSteamWishlist(userId: string, max = 25, appIds?: str
   }
   for (const { appId, app } of steamOnly) {
     try {
-      const assets = `https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/${appId}`;
-      const portrait = `${assets}/library_600x900_2x.jpg`;
-      const hasPortrait = (await fetch(portrait, { method: "HEAD" })).ok;
+      // Capa em pé: a do próprio item; DLC sem capa usa a do jogo base; senão, a arte deitada da loja
+      const portraitOf = (id: string) => `https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/${id}/library_600x900_2x.jpg`;
+      let portrait: string | null = portraitOf(appId);
+      if (!(await fetch(portrait, { method: "HEAD" })).ok) {
+        portrait = null;
+        const base = app.fullgame?.appid;
+        if (base) {
+          const baseId = (await igdbBySteam([base])).get(base);
+          const [g] = baseId ? await igdb<{ cover?: { image_id: string } }[]>("games", `fields cover.image_id; where id = ${baseId};`) : [];
+          portrait = img(g?.cover?.image_id, "cover_big_2x");
+          if (!portrait && (await fetch(portraitOf(base), { method: "HEAD" })).ok) portrait = portraitOf(base);
+        }
+      }
+      const hasPortrait = !!portrait;
       const rel = steamRelease(app.release_date);
       await db.insert(items).values({
         kind: "game",
