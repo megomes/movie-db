@@ -104,7 +104,7 @@ export function DiscoverView({
           ...g,
           visible: g.games.filter((x) => (!hideMine || (!installed.has(x.igdbId) && !owned[x.igdbId])) && (!exclusiveOn || x.exclusive === platform)),
         }))
-        .filter((g) => g.visible.length),
+        .filter((g) => g.visible.length || g.missing?.length),
     [groups, hideMine, installed, owned, exclusiveOn, platform],
   );
 
@@ -304,10 +304,15 @@ export function DiscoverView({
                 );
               })}
             </div>
+            {!!s.missing?.length && (
+              <p className={`mt-4 text-[12px] text-text-3 ${GUTTER}`}>
+                Não achei no IGDB: <span className="text-text-2">{s.missing.join(", ")}</span>
+              </p>
+            )}
           </section>
         ))}
       </div>
-      {!loading && !sections.length && <p className="px-4 py-24 text-center text-text-2">{!total ? "Não deu pra carregar esta lista agora." : exclusiveOn && !groups.some((g) => g.games.some((x) => x.exclusive === platform)) ? `Nenhum exclusivo ${platform === "pc" ? "do PC" : "do Switch"} nesta lista.` : "Você já tem todos desta lista!"}</p>}
+      {!loading && !sections.length && <p className="px-4 py-24 text-center text-text-2">{!total ? (list === "incremental" ? `Nenhum jogo desta lista no ${platformOf(platform).label}.` : "Não deu pra carregar esta lista agora.") : exclusiveOn && !groups.some((g) => g.games.some((x) => x.exclusive === platform)) ? `Nenhum exclusivo ${platform === "pc" ? "do PC" : "do Switch"} nesta lista.` : "Você já tem todos desta lista!"}</p>}
     </div>
   );
 }

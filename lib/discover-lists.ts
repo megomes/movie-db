@@ -44,6 +44,7 @@ export const SOURCES = [
   { id: "gametrailers", label: "GameTrailers" },
   { id: "ign", label: "IGN" },
   { id: "mc", label: "Metacritic" },
+  { id: "incremental", label: "Incremental" },
 ] as const;
 export type SourceId = (typeof SOURCES)[number]["id"];
 export const LISTS = [
@@ -55,6 +56,7 @@ export const LISTS = [
   { id: "gametrailers", source: "gametrailers", label: "GameTrailers", short: "GameTrailers", hint: "Trailers mais vistos no canal desde 2022, sem anúncios pagos", stored: true },
   { id: "ign", source: "ign", label: "IGN", short: "IGN", hint: "Trailers mais vistos no canal desde 2022, sem anúncios pagos", stored: true },
   { id: "mc", source: "mc", label: "Metacritic", short: "Metacritic", hint: "Listas do Metacritic (guardadas no app), com os dados do IGDB", stored: true },
+  { id: "incremental", source: "incremental", label: "Incrementais", short: "Incremental", hint: "Tier list de u/ErykDante no r/incremental_games, mais uma seção de parecidos", stored: false },
 ] as const;
 export type ListId = (typeof LISTS)[number]["id"];
 export const isListId = (v: unknown): v is ListId => LISTS.some((l) => l.id === v);
@@ -79,7 +81,14 @@ export const PERIODS = [
 ] as const;
 export type PeriodId = (typeof PERIODS)[number]["id"];
 
-export type DiscoverGroup = { id: string; title: string | null; hint: string | null; games: DiscoverGame[] };
+export type DiscoverGroup = {
+  id: string;
+  title: string | null;
+  hint: string | null;
+  games: DiscoverGame[];
+  /** Jogos da lista que o IGDB não achou (tier list de incrementais) */
+  missing?: string[];
+};
 
 export type DiscoverGame = {
   igdbId: number;
