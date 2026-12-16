@@ -211,9 +211,10 @@ async function getIncrementalGroups(platformId: PlatformId): Promise<DiscoverGro
     return INCREMENTAL_TIERS.flatMap((t) => t.games.map((g): Resolved => ({ title: g.title, game: null, platforms: [] })));
   });
   const platform = platformOf(platformId).igdb;
-  const seen = new Set<number>();
   let i = 0;
   return INCREMENTAL_TIERS.map((tier) => {
+    // Repetido só dentro da seção: as recomendações do Gemini repetem jogos dos tiers de propósito
+    const seen = new Set<number>();
     const games: DiscoverGame[] = [];
     const missing: string[] = [];
     for (const { title, game, platforms } of resolved.slice(i, (i += tier.games.length))) {

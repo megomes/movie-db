@@ -1,5 +1,5 @@
 // Lista "Incremental" do Descobrir: a tier list de u/ErykDante no r/incremental_games (na ordem da imagem, da esquerda
-// para a direita) e, no fim, uma seção de parecidos que não estão nela. Os jogos são achados no IGDB pelo nome; `q` troca o
+// para a direita) e, no fim, parecidos que não estão nela e as recomendações do Gemini. Os jogos são achados no IGDB pelo nome; `q` troca o
 // texto da busca e `igdb` fixa o id quando o nome acha o jogo errado. O que o IGDB não tiver aparece no pé da seção.
 
 export type IncrementalEntry = { title: string; q?: string; igdb?: number };
@@ -100,5 +100,11 @@ export const INCREMENTAL_TIERS: IncrementalTier[] = [
       "Everything Is Crab",
       "A Game About Digging a Hole",
     ),
+  },
+  {
+    id: "gemini",
+    title: "Recomendações do Gemini",
+    hint: "Micro-incrementais ativos como Shred a Billion e Quadrillion Carrots: feedback imediato, upgrade novo a cada poucos segundos e fim em poucas horas",
+    games: t("Nodebuster", "The Gnorp Apologue", "Digseum", "To the Core", "Magic Archery", "Nubby's Number Factory"),
   },
 ];
