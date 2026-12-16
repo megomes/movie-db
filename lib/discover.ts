@@ -141,18 +141,18 @@ export async function getStoredGroups(listId: string): Promise<DiscoverGroup[]> 
 // Atualiza a cada 12h: as listas mudam devagar e o IGDB limita a 4 req/s
 export const getDiscoverList = unstable_cache(fetchList, ["discover-v9"], { revalidate: 60 * 60 * 12 });
 
-// Tier list de incrementais: cada nome vira uma busca no IGDB (multiquery: 10 buscas por requisição). Fica com o
-// resultado de nome igual (senão o que começa igual, senão o que contém); empate: o que sai no PC, depois o mais recente
-// (a tier list é de jogos novos, e nomes como "Rock Bottom" têm vários jogos antigos)
+// Tier list de incrementais: primeiro uma consulta só por nome igual ou que começa igual (30 nomes por vez); o que não
+// achar vai para a busca normal do IGDB, um por um (a mesma do "Adicionar"). Fica com o resultado de nome igual, senão o que
+// começa igual, senão o que contém; empate: o que sai no PC, depois o mais recente (a tier list é de jogos novos, e nomes
+// como "Rock Bottom" têm vários jogos antigos)
 const norm = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]/g, "");
 function pick(entry: IncrementalEntry, rows: Raw[]): Raw | null {
-  const want = norm(entry.q ?? entry.title);
-  const short = norm(entry.title);
+  const names = [...new Set([norm(entry.title), norm(entry.q ?? entry.title)])];
   const score = (r: Raw) => {
     const n = norm(r.name);
-    if (n === want || n === short) return 3;
-    if (n.startsWith(want) || n.startsWith(short) || want.startsWith(n)) return 2;
-    if (n.includes(short)) return 1;
+    if (names.includes(n)) return 3;
+    if (names.some((w) => n.startsWith(w))) return 2;
+    if (names.some((w) => n.includes(w))) return 1;
     return 0;
   };
   const best = rows
@@ -163,36 +163,53 @@ function pick(entry: IncrementalEntry, rows: Raw[]): Raw | null {
 }
 
 type Resolved = { title: string; game: DiscoverGame | null; platforms: number[] };
+const quote = (s: string) => `"${s.replace(/["\\]/g, "")}"`;
 
 // Recebe a lista em JSON: ela é a chave do cache, então mexer na tier list no código não espera o cache vencer
 async function fetchIncremental(json: string): Promise<Resolved[]> {
   const entries = (JSON.parse(json) as IncrementalEntry[][]).flat();
-  const raws = new Map<number, Raw | null>();
+  const raws = new Map<number, Raw>();
   // Com id fixo: uma consulta só
   const fixed = entries.map((e, i) => ({ e, i })).filter((x) => x.e.igdb);
   if (fixed.length) {
     const rows = await igdb<Raw[]>("games", `${FIELDS}; where id = (${fixed.map((x) => x.e.igdb).join(",")}); limit 500;`);
-    for (const { e, i } of fixed) raws.set(i, rows.find((r) => r.id === e.igdb) ?? null);
+    for (const { e, i } of fixed) {
+      const r = rows.find((x) => x.id === e.igdb);
+      if (r) raws.set(i, r);
+    }
   }
-  const toSearch = entries.map((e, i) => ({ e, i })).filter((x) => !x.e.igdb);
-  for (let k = 0; k < toSearch.length; k += 10) {
-    const chunk = toSearch.slice(k, k + 10);
-    const body = chunk
-      .map(({ e, i }) => `query games "${i}" { search "${(e.q ?? e.title).replace(/"/g, "")}"; ${FIELDS}; where game_type = ${GAME_TYPES}; limit 15; };`)
-      .join("\n");
-    const res = await igdb<{ name: string; result: Raw[] }[]>("multiquery", body);
-    for (const { e, i } of chunk) raws.set(i, pick(e, res.find((r) => r.name === String(i))?.result ?? []));
+  // Nome igual ou que começa igual (sem diferenciar maiúsculas)
+  const byName = entries.map((e, i) => ({ e, i })).filter((x) => !x.e.igdb);
+  for (let k = 0; k < byName.length; k += 30) {
+    const chunk = byName.slice(k, k + 30);
+    const names = [...new Set(chunk.flatMap(({ e }) => [e.title, e.q ?? e.title]))];
+    const rows = await igdb<Raw[]>("games", `${FIELDS}; where (${names.map((n) => `name ~ ${quote(n)}*`).join(" | ")}) & game_type = ${GAME_TYPES}; limit 500;`);
+    for (const { e, i } of chunk) {
+      const r = pick(e, rows);
+      if (r) raws.set(i, r);
+    }
   }
+  // O resto: busca do IGDB, que acha nome escrito diferente ("IncreKnight" e "Incre Knight")
+  for (const { e, i } of byName.filter((x) => !raws.has(x.i))) {
+    const rows = await igdb<Raw[]>("games", `search ${quote(e.q ?? e.title)}; ${FIELDS}; where game_type = ${GAME_TYPES}; limit 15;`);
+    const r = pick(e, rows);
+    if (r) raws.set(i, r);
+  }
+  // Nada achado é falha do IGDB, não da lista: erro não fica no cache
+  if (!raws.size) throw new Error("IGDB não achou nenhum jogo da lista de incrementais");
   return entries.map((e, i) => {
-    const raw = raws.get(i) ?? null;
+    const raw = raws.get(i);
     return { title: e.title, game: raw ? toGame(raw) : null, platforms: raw?.platforms ?? [] };
   });
 }
-const getIncremental = unstable_cache(fetchIncremental, ["discover-incremental-v1"], { revalidate: 60 * 60 * 24 * 7 });
+const getIncremental = unstable_cache(fetchIncremental, ["discover-incremental-v2"], { revalidate: 60 * 60 * 24 * 7 });
 
 /** Um grupo por tier, só com os jogos da plataforma; no PC, o pé de cada grupo lista o que o IGDB não achou */
 async function getIncrementalGroups(platformId: PlatformId): Promise<DiscoverGroup[]> {
-  const resolved = await getIncremental(JSON.stringify(INCREMENTAL_TIERS.map((t) => t.games)));
+  const resolved = await getIncremental(JSON.stringify(INCREMENTAL_TIERS.map((t) => t.games))).catch((e) => {
+    console.error(e);
+    return INCREMENTAL_TIERS.flatMap((t) => t.games.map((g): Resolved => ({ title: g.title, game: null, platforms: [] })));
+  });
   const platform = platformOf(platformId).igdb;
   const seen = new Set<number>();
   let i = 0;

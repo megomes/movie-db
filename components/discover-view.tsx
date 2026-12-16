@@ -9,6 +9,7 @@ import { EXCLUSIVE_LABEL, listOf, listsFor, platformOf, PLATFORMS, sourcesFor, t
 import { ptGenre } from "@/lib/genres";
 import { DiscoverGridSkeleton } from "./discover-skeleton";
 import { GUTTER } from "./rail";
+import { ScrollPills } from "./scroll-pills";
 import { CardMenuButton, HOLD_CLASS, useMenuTrigger } from "./game-menu";
 import { BacklogButton, ShotCover, useBacklogToggle, type BacklogRef } from "./shot-cover";
 
@@ -91,10 +92,10 @@ export function DiscoverView({
   );
   const subRow = (label: string, items: { slug: string; label: string }[], aria: string) =>
     items.length > 0 && (
-      <nav aria-label={aria} className="glass no-scrollbar flex max-w-full items-center gap-1 overflow-x-auto rounded-full p-1">
+      <ScrollPills label={aria}>
         <span className="shrink-0 pl-2 pr-1 text-[11px] font-semibold uppercase tracking-wide text-text-3">{label}</span>
         {items.map(subLink)}
-      </nav>
+      </ScrollPills>
     );
   const total = groups.reduce((n, g) => n + g.games.length, 0);
   const sections = useMemo(
@@ -161,9 +162,9 @@ export function DiscoverView({
       </header>
 
       <div className={`sticky top-0 z-30 mt-4 space-y-2.5 py-3 lg:top-20 ${GUTTER}`}>
-        {/* Fontes: IGDB, GameTrailers, IGN, Metacritic */}
+        {/* Fontes: IGDB, GameTrailers, IGN, Metacritic, Incremental */}
         <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
-          <nav aria-label="Fonte" className="glass no-scrollbar inline-flex max-w-full gap-1 overflow-x-auto rounded-full p-1">
+          <ScrollPills label="Fonte" className="min-w-0 shrink">
             {sourcesFor(shownPlatform).map((src) => {
               const target: ListId = src.id === "igdb" ? (shownMeta.source === "igdb" ? shownList : "top") : src.id;
               const on = shownMeta.source === src.id;
@@ -181,7 +182,7 @@ export function DiscoverView({
                 </Link>
               );
             })}
-          </nav>
+          </ScrollPills>
           <button
             onClick={toggleHide}
             aria-pressed={hideMine}
@@ -202,7 +203,7 @@ export function DiscoverView({
 
         {/* IGDB: as listas dele */}
         {shownMeta.source === "igdb" && (
-          <nav aria-label="Listas do IGDB" className="glass no-scrollbar flex max-w-full items-center gap-1 overflow-x-auto rounded-full p-1 sm:inline-flex">
+          <ScrollPills label="Listas do IGDB">
             {listsFor(shownPlatform)
               .filter((l) => l.source === "igdb")
               .map((l) => (
@@ -217,16 +218,16 @@ export function DiscoverView({
                   {l.short}
                 </Link>
               ))}
-          </nav>
+          </ScrollPills>
         )}
 
         {/* Guardadas: geral e por ano numa linha, gêneros na de baixo */}
         {subs.some((l) => l.group !== "genero") && (
-          <nav aria-label="Listas" className="glass no-scrollbar flex max-w-full items-center gap-1 overflow-x-auto rounded-full p-1">
+          <ScrollPills label="Listas">
             {subs.filter((l) => l.group === "geral").map(subLink)}
             {subs.some((l) => l.group === "ano") && <span className="shrink-0 pl-2 pr-1 text-[11px] font-semibold uppercase tracking-wide text-text-3">Ano</span>}
             {subs.filter((l) => l.group === "ano").map(subLink)}
-          </nav>
+          </ScrollPills>
         )}
         {subRow(
           "Gênero",
